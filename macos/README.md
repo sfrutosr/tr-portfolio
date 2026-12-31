@@ -1,4 +1,4 @@
-# TR Portfolio — App nativa para macOS (v1.2.1)
+# TR Portfolio — App nativa para macOS (v1.2.2)
 
 Aplicación **100 % nativa para macOS 14+** escrita en **Swift, SwiftUI y Swift Charts**, sin dependencias externas, sin Python y sin servidores de terceros.
 
@@ -31,7 +31,7 @@ swift run TRPortfolioApp
 
 ---
 
-## Empaquetar como `.app` nativa (v1.2.1 Release)
+## Empaquetar como `.app` nativa (v1.2.2 Release)
 
 El script `build_app.sh` compila en modo `release`, ensambla el paquete `build/TR Portfolio.app` (con icono nativo `AppIcon.icns` y firma ad-hoc local) y genera un `.zip` listo para GitHub Releases:
 
@@ -42,7 +42,7 @@ cd macos
 
 Al terminar tendrás:
 - `macos/build/TR Portfolio.app` → arrástralo directamente a `/Applications` o ejecútalo con `open "build/TR Portfolio.app"`.
-- `macos/build/TR-Portfolio-v1.2.1-macOS.zip` → listo para subir a GitHub Releases.
+- `macos/build/TR-Portfolio-v1.2.2-macOS.zip` → listo para subir a GitHub Releases.
 
 ---
 

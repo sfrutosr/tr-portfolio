@@ -180,13 +180,24 @@ struct Phase5V120Tests {
 
     // MARK: - Resolución EUR de ISINs y prevención de doble conteo en splits / traspasos internos
 
-    @Test("CNE100000296 prioriza candidatos europeos BY6.DE y BY6.F frente a 1211.HK")
+    @Test("CNE100000296 y US01609W1027 priorizan candidatos europeos en EUR (.DE antes que .F)")
     func preferredEuropeanCandidatesForBYD() {
-        let candidates = YahooFinanceService.preferredEuropeanCandidates(for: "CNE100000296")
-        #expect(candidates == ["BY6.DE", "BY6.F"])
+        let bydCandidates = YahooFinanceService.preferredEuropeanCandidates(for: "CNE100000296")
+        #expect(bydCandidates == ["BY6.DE", "BY6.F"])
+
+        let babaCandidates = YahooFinanceService.preferredEuropeanCandidates(for: "US01609W1027")
+        #expect(babaCandidates == ["AHLA.DE", "AHLA.F"])
 
         let goldCandidates = YahooFinanceService.preferredEuropeanCandidates(for: "IE00B4ND3602")
         #expect(goldCandidates.first == "PPFB.DE")
+
+        // Combinación OpenFIGI GY/GF: siempre antepone .DE a .F sin duplicados
+        let combined = YahooFinanceService.buildEuropeanYahooCandidates(
+            xetraTickers: ["AHLA"],
+            frankfurtTickers: ["AHLA"],
+            fallbackCandidates: ["AHLA.DE", "AHLA.F"]
+        )
+        #expect(combined == ["AHLA.DE", "AHLA.F"])
     }
 
     @Test("Evita doble conteo de split 3:1 cuando el CSV incluye entregas sin coste y neutraliza traspasos compensatorios del mismo día")

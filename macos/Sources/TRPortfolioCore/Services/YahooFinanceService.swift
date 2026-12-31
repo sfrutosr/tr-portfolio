@@ -107,10 +107,16 @@ public actor YahooFinanceService {
     ]
 
     /// Mapa de respaldo para ISINs habituales en Trade Republic donde `/v1/finance/search?q=<ISIN>`
-    /// solo devuelve la plaza primaria extranjera (ej. `1211.HK` en HKD o `PHYMF` OTC) en lugar de la
+    /// solo devuelve la plaza primaria extranjera (ej. `1211.HK`, `BABA`, `PHYMF`) en lugar de la
     /// cotización europea en EUR de Xetra (`.DE`) o Fráncfort (`.F`).
+    /// Se complementa de forma universal con la resolución automática en vivo vía OpenFIGI (`GY`/`GF`).
     public static let preferredEuropeanTickersByISIN: [String: [String]] = [
         "CNE100000296": ["BY6.DE", "BY6.F"],      // BYD Co. Ltd. (Trade Republic: BY6)
+        "US01609W1027": ["AHLA.DE", "AHLA.F"],    // Alibaba Group ADR (Trade Republic: AHLA)
+        "US0378331005": ["APC.DE", "APC.F"],      // Apple Inc. (Trade Republic: APC)
+        "US5949181045": ["MSF.DE", "MSF.F"],      // Microsoft Corp. (Trade Republic: MSF)
+        "US88160R1014": ["TL0.DE", "TL0.F"],      // Tesla Inc. (Trade Republic: TL0)
+        "US03703U1079": ["1ANT.DE", "1ANT.F"],    // Anthropic (Trade Republic: 1ANT)
         "IE00B4ND3602": ["PPFB.DE", "PPFB.F"],    // iShares Physical Gold ETC
         "IE00B5BMR087": ["SXR8.DE", "CSSPX.MI"],  // iShares Core S&P 500 UCITS ETF
         "IE00B4L5Y983": ["EUNL.DE", "IWDA.AS"],   // iShares Core MSCI World UCITS ETF
@@ -125,6 +131,42 @@ public actor YahooFinanceService {
     public static func preferredEuropeanCandidates(for isin: String) -> [String] {
         let key = isin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         return preferredEuropeanTickersByISIN[key] ?? []
+    }
+
+    /// Construye candidatos de Yahoo Finance (`.DE` Xetra primero, luego `.F` Fráncfort)
+    /// a partir de tickers base descubiertos en OpenFIGI, sin duplicados y preservando prioridad.
+    public static func buildEuropeanYahooCandidates(
+        xetraTickers: [String],
+        frankfurtTickers: [String],
+        fallbackCandidates: [String] = []
+    ) -> [String] {
+        var ordered: [String] = []
+        var seen = Set<String>()
+
+        func appendUnique(_ raw: String) {
+            let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !clean.isEmpty, !seen.contains(clean) else { return }
+            seen.insert(clean)
+            ordered.append(clean)
+        }
+
+        // 1º: Xetra (.DE) primero para cualquier ticker hallado en GY o GF (muchos ETFs figuran en GF pero cotizan en .DE)
+        for tk in xetraTickers + frankfurtTickers {
+            let base = tk.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !base.isEmpty, !base.contains(" ") else { continue }
+            appendUnique("\(base).DE")
+        }
+        // 2º: Fráncfort (.F) como alternativa directa en EUR (ej. BY6.F cuando BY6.DE no existe en Yahoo)
+        for tk in frankfurtTickers + xetraTickers {
+            let base = tk.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !base.isEmpty, !base.contains(" ") else { continue }
+            appendUnique("\(base).F")
+        }
+        // 3º: Respaldo local curado
+        for fb in fallbackCandidates {
+            appendUnique(fb)
+        }
+        return ordered
     }
 
     private let session: URLSession
@@ -419,7 +461,9 @@ public actor YahooFinanceService {
             throw YahooFinanceError.tipoCambioNoDisponible(curr)
         }
 
-        let data = try await performGET(pathAndQuery: "/v8/finance/chart/\(encoded)?range=max&interval=1d")
+        let period1 = 1_577_836_800 // 2020-01-01 UTC
+        let period2 = Int(Date().timeIntervalSince1970) + 86_400
+        let data = try await performGET(pathAndQuery: "/v8/finance/chart/\(encoded)?period1=\(period1)&period2=\(period2)&interval=1d")
         let decoded = try JSONDecoder().decode(YahooChartResponse.self, from: data)
         guard let result = decoded.chart.result?.first else {
             throw YahooFinanceError.tipoCambioNoDisponible(curr)
@@ -464,19 +508,28 @@ public actor YahooFinanceService {
             }
         }
 
-        // 2. Priorizar cotización europea en EUR (.DE Xetra / .F Fráncfort) para ISINs conocidos
-        // donde la búsqueda por ISIN en Yahoo solo indexa la plaza extranjera (ej. CNE100000296 -> 1211.HK)
-        let preferredCandidates = Self.preferredEuropeanCandidates(for: clean)
-        for candidate in preferredCandidates {
-            if let meta = try? await probeChartMeta(for: candidate) {
-                let resolvedCurr = Self.normalizeCurrencyUnit(meta.currency).baseCurrency
-                return ResolvedTicker(
-                    simboloOriginal: clean,
-                    tickerYahoo: candidate,
-                    bolsa: meta.exchangeName ?? (candidate.hasSuffix(".DE") ? "XETRA" : "FRA"),
-                    divisa: resolvedCurr,
-                    nombre: fallbackName ?? meta.shortName ?? candidate
-                )
+        // 2. Resolver cotización nativa europea en EUR (.DE Xetra / .F Fráncfort)
+        // combinando OpenFIGI (universal para cualquier ISIN) + respaldo local curado
+        if Self.isISIN(clean) {
+            let fallback = Self.preferredEuropeanCandidates(for: clean)
+            let figi = await fetchOpenFIGIGermanTickers(for: clean)
+            let euroCandidates = Self.buildEuropeanYahooCandidates(
+                xetraTickers: figi.xetra,
+                frankfurtTickers: figi.frankfurt,
+                fallbackCandidates: fallback
+            )
+            for candidate in euroCandidates {
+                if let meta = try? await probeChartMeta(for: candidate) {
+                    let resolvedCurr = Self.normalizeCurrencyUnit(meta.currency).baseCurrency
+                    guard resolvedCurr == "EUR" else { continue }
+                    return ResolvedTicker(
+                        simboloOriginal: clean,
+                        tickerYahoo: candidate,
+                        bolsa: meta.exchangeName ?? (candidate.hasSuffix(".DE") ? "XETRA" : "FRA"),
+                        divisa: resolvedCurr,
+                        nombre: fallbackName ?? meta.shortName ?? candidate
+                    )
+                }
             }
         }
 
@@ -521,7 +574,10 @@ public actor YahooFinanceService {
             throw YahooFinanceError.tickerNoEncontrado(cleanTicker)
         }
 
-        let dailyData = try await performGET(pathAndQuery: "/v8/finance/chart/\(encoded)?range=max&interval=1d&events=splits")
+        // Usar period1=2020-01-01..hoy con interval=1d para obtener siempre velas diarias reales (evita que range=max degrade a mensual)
+        let period1 = 1_577_836_800 // 2020-01-01 UTC
+        let period2 = Int(Date().timeIntervalSince1970) + 86_400
+        let dailyData = try await performGET(pathAndQuery: "/v8/finance/chart/\(encoded)?period1=\(period1)&period2=\(period2)&interval=1d&events=splits")
         let dailyChart = try JSONDecoder().decode(YahooChartResponse.self, from: dailyData)
         guard let result = dailyChart.chart.result?.first else {
             throw YahooFinanceError.sinPreciosValidos(cleanTicker)
@@ -604,6 +660,49 @@ public actor YahooFinanceService {
         )
     }
 
+    /// Consulta la API pública OpenFIGI v3 para descubrir los tickers en Xetra (`GY`) y Fráncfort (`GF`) de cualquier ISIN.
+    /// Falla silenciosamente devolviendo listas vacías si no hay red o hay límite temporal de peticiones.
+    private func fetchOpenFIGIGermanTickers(for isin: String) async -> (xetra: [String], frankfurt: [String]) {
+        guard let url = URL(string: "https://api.openfigi.com/v3/mapping") else {
+            return ([], [])
+        }
+        let jobs: [[String: String]] = [
+            ["idType": "ID_ISIN", "idValue": isin, "exchCode": "GY"],
+            ["idType": "ID_ISIN", "idValue": isin, "exchCode": "GF"]
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: jobs) else {
+            return ([], [])
+        }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.httpBody = body
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(Self.standardUserAgent, forHTTPHeaderField: "User-Agent")
+
+        guard let (data, response) = try? await session.data(for: req),
+              let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode),
+              let results = try? JSONDecoder().decode([OpenFIGIMappingResult].self, from: data),
+              results.count == 2 else {
+            return ([], [])
+        }
+
+        func validTickers(from items: [OpenFIGIInstrument]?) -> [String] {
+            guard let items else { return [] }
+            let excludedTypes: Set<String> = ["OPTION", "WARRANT", "FUTURE", "RIGHT"]
+            return items.compactMap { inst in
+                let secType = (inst.securityType ?? "").uppercased()
+                if excludedTypes.contains(where: { secType.contains($0) }) { return nil }
+                let tk = (inst.ticker ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return tk.isEmpty ? nil : tk
+            }
+        }
+
+        return (validTickers(from: results[0].data), validTickers(from: results[1].data))
+    }
+
     private func probeChartMeta(for ticker: String) async throws -> YahooChartMeta {
         guard let encoded = ticker.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
             throw YahooFinanceError.tickerNoEncontrado(ticker)
@@ -642,6 +741,17 @@ public actor YahooFinanceService {
 }
 
 // MARK: - DTOs privados de decodificación Yahoo Finance
+
+private struct OpenFIGIMappingResult: Decodable {
+    let data: [OpenFIGIInstrument]?
+}
+
+private struct OpenFIGIInstrument: Decodable {
+    let ticker: String?
+    let exchCode: String?
+    let securityType: String?
+    let name: String?
+}
 
 private struct YahooSearchResponse: Decodable {
     let quotes: [YahooSearchQuote]?

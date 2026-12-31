@@ -16,15 +16,11 @@ struct PositionsView: View {
     @ViewState private var hoveredRowID: String?
 
     private var positiveColor: Color {
-        colorScheme == .dark
-            ? Color(red: 0.0, green: 0.706, blue: 0.392)
-            : Color(red: 0.0, green: 0.600, blue: 0.333)
+        TRTheme.positive(colorScheme)
     }
 
     private var negativeColor: Color {
-        colorScheme == .dark
-            ? Color(red: 1.0, green: 0.231, blue: 0.188)
-            : Color(red: 0.882, green: 0.114, blue: 0.282)
+        TRTheme.negative(colorScheme)
     }
 
     private var filteredAndSorted: [PosicionAgregada] {
@@ -76,21 +72,20 @@ struct PositionsView: View {
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 0) {
-                                ForEach(filteredAndSorted) { pos in
+                                ForEach(Array(filteredAndSorted.enumerated()), id: \.element.id) { idx, pos in
                                     positionRow(pos)
-                                    Divider()
-                                        .opacity(0.45)
-                                        .padding(.horizontal, 16)
+                                    if idx < filteredAndSorted.count - 1 {
+                                        Divider()
+                                            .opacity(TRTheme.subtleDividerOpacity)
+                                            .padding(.horizontal, 16)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                )
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .trCard(cornerRadius: 16)
                 .padding(20)
             }
         }
@@ -201,28 +196,14 @@ struct PositionsView: View {
                             }
                             return "Precio convertido automáticamente de \(pos.divisaOriginal) a EUR"
                         }()
-                        Text(fxBadge)
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.blue.opacity(0.16), in: Capsule())
-                            .foregroundStyle(.blue)
+                        TRBadgePill(text: fxBadge, color: .blue)
                             .help(fxTooltip)
                     }
                     if pos.factorSplitCombinado != 1 {
-                        Text("Split \(Int(pos.factorSplitCombinado)):1")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.orange.opacity(0.18), in: Capsule())
+                        TRBadgePill(text: "Split \(Int(pos.factorSplitCombinado)):1", color: .orange)
                     }
                     if pos.costeAjustadoManual {
-                        Text("Coste ajustado")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.purple.opacity(0.18), in: Capsule())
-                            .foregroundStyle(.purple)
+                        TRBadgePill(text: "Coste ajustado", color: .purple)
                     }
                 }
             }
@@ -315,7 +296,7 @@ struct PositionsView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 11)
-        .background(hoveredRowID == pos.id ? Color.primary.opacity(0.035) : Color.clear)
+        .background(hoveredRowID == pos.id ? TRTheme.rowHover : Color.clear)
         .onHover { hovering in
             hoveredRowID = hovering ? pos.id : (hoveredRowID == pos.id ? nil : hoveredRowID)
         }

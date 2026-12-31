@@ -21,21 +21,11 @@ struct OverviewView: View {
     }
 
     private var trendColor: Color {
-        if trendPositive {
-            return colorScheme == .dark
-                ? Color(red: 0.0, green: 0.706, blue: 0.392)   // #00B464
-                : Color(red: 0.0, green: 0.600, blue: 0.333)   // #009955
-        } else {
-            return colorScheme == .dark
-                ? Color(red: 1.0, green: 0.231, blue: 0.188)   // #FF3B30
-                : Color(red: 0.882, green: 0.114, blue: 0.282) // #E11D48
-        }
+        trendPositive ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
     }
 
     private var investedLineColor: Color {
-        colorScheme == .dark
-            ? Color(red: 0.322, green: 0.322, blue: 0.322)     // #525252
-            : Color(red: 0.612, green: 0.639, blue: 0.686)     // #9CA3AF
+        TRTheme.investedLine(colorScheme)
     }
 
     private var hoveredPoint: PortfolioChartPoint? {
@@ -138,10 +128,7 @@ struct OverviewView: View {
 
                     // Línea discreta con rentabilidad histórica total
                     if let totalPnL = resumen.rentabilidadNoRealizadaEur {
-                        let totPos = totalPnL >= 0
-                        let totCol: Color = totPos
-                            ? (colorScheme == .dark ? Color(red: 0.0, green: 0.706, blue: 0.392) : Color(red: 0.0, green: 0.600, blue: 0.333))
-                            : (colorScheme == .dark ? Color(red: 1.0, green: 0.231, blue: 0.188) : Color(red: 0.882, green: 0.114, blue: 0.282))
+                        let totCol = totalPnL >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
                         HStack(spacing: 5) {
                             Text("Total histórico:")
                                 .foregroundStyle(.secondary)
@@ -256,37 +243,31 @@ struct OverviewView: View {
             }
         }
         .padding(22)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .trCard(cornerRadius: 16)
     }
 
     @ViewBuilder
     private var xirrBadgeView: some View {
         let xirr = resumen.xirr
         if let rate = xirr.ratePct, rate.isFinite {
-            let pos = rate >= 0
-            let col: Color = pos
-                ? (colorScheme == .dark ? Color(red: 0.0, green: 0.706, blue: 0.392) : Color(red: 0.0, green: 0.600, blue: 0.333))
-                : (colorScheme == .dark ? Color(red: 1.0, green: 0.231, blue: 0.188) : Color(red: 0.882, green: 0.114, blue: 0.282))
-            Text("TIR (XIRR): \(TRFormatters.formatPercent(rate, signed: true)) anual")
-                .font(.caption.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(col)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(col.opacity(0.12), in: Capsule())
-                .help("Rentabilidad anualizada real sobre tus flujos de caja (\(xirr.spanDays) días de histórico)")
+            let col = rate >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
+            TRBadgePill(
+                text: "TIR (XIRR): \(TRFormatters.formatPercent(rate, signed: true)) anual",
+                color: col,
+                font: .caption.weight(.semibold),
+                horizontalPadding: 10,
+                verticalPadding: 4
+            )
+            .help("Rentabilidad anualizada real sobre tus flujos de caja (\(xirr.spanDays) días de histórico)")
         } else if xirr.reason == "short_history" && resumen.valorActualTotal != nil {
-            Text("TIR (XIRR): < 30 días")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.06), in: Capsule())
-                .help("Se necesitan al menos 30 días de histórico para anualizar la rentabilidad (XIRR)")
+            TRBadgePill(
+                text: "TIR (XIRR): < 30 días",
+                color: .secondary,
+                font: .caption.weight(.medium),
+                horizontalPadding: 10,
+                verticalPadding: 4
+            )
+            .help("Se necesitan al menos 30 días de histórico para anualizar la rentabilidad (XIRR)")
         }
     }
 
@@ -312,11 +293,11 @@ struct OverviewView: View {
                     // Línea de referencia horizontal punteada (0 € en Rendimiento; apertura en 1D Valor total)
                     if isPerf {
                         RuleMark(y: .value("Cero", 0.0))
-                            .foregroundStyle(Color.secondary.opacity(0.38))
+                            .foregroundStyle(TRTheme.referenceLine)
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     } else if series.isIntraday, let startV = series.startValue {
                         RuleMark(y: .value("Apertura", startV))
-                            .foregroundStyle(Color.secondary.opacity(0.35))
+                            .foregroundStyle(TRTheme.referenceLine)
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     }
 
@@ -426,7 +407,7 @@ struct OverviewView: View {
                     let val = isPerf ? pt.gananciaPeriodo : pt.gananciaAcumulada
                     Text(TRFormatters.formatSignedEUR(val))
                         .font(.caption.bold())
-                        .foregroundStyle(val >= 0 ? Color(red: 0.0, green: 0.706, blue: 0.392) : Color(red: 1.0, green: 0.231, blue: 0.188))
+                        .foregroundStyle(val >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme))
                         .monospacedDigit()
                 }
 
@@ -481,11 +462,7 @@ struct OverviewView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
-        )
+        .trCard(cornerRadius: 12, thin: true)
     }
 
     // MARK: - Secondary KPIs
@@ -510,11 +487,7 @@ struct OverviewView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .trCard(cornerRadius: 12, thin: true)
     }
 
     private var emptyPortfolioCard: some View {
@@ -535,10 +508,6 @@ struct OverviewView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(44)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .trCard(cornerRadius: 16)
     }
 }

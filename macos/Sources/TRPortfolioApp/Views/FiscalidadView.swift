@@ -8,18 +8,10 @@ struct FiscalidadView: View {
     let perfil: Perfil
 
     @ViewState private var selectedYear: Int? = nil // nil = Todos los años
+    @ViewState private var hoveredSaleID: String?
 
-    private var positiveColor: Color {
-        colorScheme == .dark
-            ? Color(red: 0.0, green: 0.706, blue: 0.392)
-            : Color(red: 0.0, green: 0.600, blue: 0.333)
-    }
-
-    private var negativeColor: Color {
-        colorScheme == .dark
-            ? Color(red: 1.0, green: 0.231, blue: 0.188)
-            : Color(red: 0.882, green: 0.114, blue: 0.282)
-    }
+    private var positiveColor: Color { TRTheme.positive(colorScheme) }
+    private var negativeColor: Color { TRTheme.negative(colorScheme) }
 
     var body: some View {
         let report = coordinator.calcularReporteFiscal(perfil: perfil, year: selectedYear)
@@ -83,8 +75,8 @@ struct FiscalidadView: View {
                     )
                 }
 
-                // Tabla de ventas cerradas FIFO
-                VStack(alignment: .leading, spacing: 10) {
+                // Ventas cerradas FIFO con tabla limpia sin cajas rígidas
+                VStack(spacing: 0) {
                     HStack {
                         Text("Ventas cerradas (criterio FIFO)")
                             .font(.headline)
@@ -96,8 +88,11 @@ struct FiscalidadView: View {
                                 .monospacedDigit()
                         }
                     }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
 
                     if report.closedSales.isEmpty {
+                        Divider().opacity(TRTheme.subtleDividerOpacity)
                         VStack(spacing: 8) {
                             Image(systemName: "doc.text.magnifyingglass")
                                 .font(.title2)
@@ -107,69 +102,95 @@ struct FiscalidadView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(32)
+                        .padding(36)
                     } else {
-                        Table(report.closedSales) {
-                            TableColumn("Compra") { row in
-                                Text(TRFormatters.formatISODateToES(row.buyDateISO))
-                                    .monospacedDigit()
-                            }
-                            .width(min: 86, ideal: 92, max: 105)
+                        Divider().opacity(TRTheme.subtleDividerOpacity)
+                        // Cabecera de columnas
+                        HStack(spacing: 12) {
+                            Text("COMPRA / VENTA")
+                                .frame(width: 112, alignment: .leading)
+                            Text("ACTIVO")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("TÍTULOS")
+                                .frame(width: 96, alignment: .trailing)
+                            Text("ADQUISICIÓN")
+                                .frame(width: 112, alignment: .trailing)
+                            Text("TRANSMISIÓN")
+                                .frame(width: 112, alignment: .trailing)
+                            Text("RESULTADO")
+                                .frame(width: 112, alignment: .trailing)
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .tracking(0.4)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(Color.primary.opacity(0.025))
 
-                            TableColumn("Venta") { row in
-                                Text(TRFormatters.formatISODateToES(row.sellDateISO))
-                                    .monospacedDigit()
-                            }
-                            .width(min: 86, ideal: 92, max: 105)
+                        Divider().opacity(TRTheme.subtleDividerOpacity)
 
-                            TableColumn("Activo") { row in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.nombre)
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(report.closedSales.enumerated()), id: \.element.id) { idx, row in
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(TRFormatters.formatISODateToES(row.sellDateISO))
+                                            .font(.subheadline.weight(.semibold))
+                                            .monospacedDigit()
+                                        Text("C: \(TRFormatters.formatISODateToES(row.buyDateISO))")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .monospacedDigit()
+                                    }
+                                    .frame(width: 112, alignment: .leading)
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(row.nombre)
+                                            .font(.body.weight(.semibold))
+                                            .lineLimit(1)
+                                        Text(row.comisionesIncluidas > 0
+                                             ? "\(row.simbolo) · Com: \(TRFormatters.formatEUR(row.comisionesIncluidas))"
+                                             : row.simbolo)
+                                            .font(.caption.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    Text(TRFormatters.formatShares(row.participaciones))
+                                        .monospacedDigit()
+                                        .frame(width: 96, alignment: .trailing)
+
+                                    Text(TRFormatters.formatEUR(row.valorAdquisicion))
+                                        .monospacedDigit()
+                                        .frame(width: 112, alignment: .trailing)
+
+                                    Text(TRFormatters.formatEUR(row.valorTransmision))
+                                        .monospacedDigit()
+                                        .frame(width: 112, alignment: .trailing)
+
+                                    Text(TRFormatters.formatSignedEUR(row.resultadoEur))
                                         .fontWeight(.semibold)
-                                        .lineLimit(1)
-                                    Text(row.comisionesIncluidas > 0
-                                         ? "\(row.simbolo) · Com: \(TRFormatters.formatEUR(row.comisionesIncluidas))"
-                                         : row.simbolo)
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(row.resultadoEur >= 0 ? positiveColor : negativeColor)
+                                        .monospacedDigit()
+                                        .frame(width: 112, alignment: .trailing)
+                                }
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                                .background(hoveredSaleID == row.id ? TRTheme.rowHover : Color.clear)
+                                .onHover { hovering in
+                                    hoveredSaleID = hovering ? row.id : (hoveredSaleID == row.id ? nil : hoveredSaleID)
+                                }
+
+                                if idx < report.closedSales.count - 1 {
+                                    Divider()
+                                        .opacity(TRTheme.subtleDividerOpacity)
+                                        .padding(.horizontal, 16)
                                 }
                             }
-
-                            TableColumn("Participaciones") { row in
-                                Text(TRFormatters.formatShares(row.participaciones))
-                                    .monospacedDigit()
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-
-                            TableColumn("Valor adq.") { row in
-                                Text(TRFormatters.formatEUR(row.valorAdquisicion))
-                                    .monospacedDigit()
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-
-                            TableColumn("Valor transm.") { row in
-                                Text(TRFormatters.formatEUR(row.valorTransmision))
-                                    .monospacedDigit()
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-
-                            TableColumn("Resultado") { row in
-                                Text(TRFormatters.formatSignedEUR(row.resultadoEur))
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(row.resultadoEur >= 0 ? positiveColor : negativeColor)
-                                    .monospacedDigit()
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
                         }
-                        .frame(minHeight: min(420, CGFloat(max(3, report.closedSales.count + 1)) * 42))
                     }
                 }
-                .padding(18)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                )
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .trCard(cornerRadius: 16)
 
                 Text("Resumen informativo basado en método FIFO sobre tus CSV importados (incluyendo splits y comisiones). Verifica siempre con el informe fiscal oficial de Trade Republic antes de presentar el IRPF.")
                     .font(.caption)
@@ -197,10 +218,6 @@ struct FiscalidadView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .trCard(cornerRadius: 12, thin: true)
     }
 }

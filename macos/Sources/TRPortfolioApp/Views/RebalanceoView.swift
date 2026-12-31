@@ -9,16 +9,13 @@ struct RebalanceoView: View {
     let resumen: ResumenCartera
 
     @ViewState private var aportacionTexto: String = "500"
+    @ViewState private var hoveredRowID: String?
 
     private var nuevaAportacion: Double {
         max(0, CSVImporter.parseNumber(aportacionTexto))
     }
 
-    private var positiveColor: Color {
-        colorScheme == .dark
-            ? Color(red: 0.0, green: 0.706, blue: 0.392)
-            : Color(red: 0.0, green: 0.600, blue: 0.333)
-    }
+    private var positiveColor: Color { TRTheme.positive(colorScheme) }
 
     var body: some View {
         let plan = coordinator.calcularPlanRebalanceo(
@@ -37,7 +34,7 @@ struct RebalanceoView: View {
                     )
                     .padding(.top, 60)
                 } else {
-                    // Barra superior de configuración
+                    // Barra superior de configuración con material translúcido
                     HStack(alignment: .center, spacing: 16) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Próxima aportación (€)")
@@ -64,16 +61,13 @@ struct RebalanceoView: View {
                         VStack(alignment: .trailing, spacing: 6) {
                             HStack(spacing: 8) {
                                 let sumOk = plan.isTargetSumValid
-                                Text("Suma objetivos: \(TRFormatters.formatPercent(plan.totalPesoObjetivoPct))")
-                                    .font(.caption.weight(.bold))
-                                    .monospacedDigit()
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(
-                                        (sumOk ? positiveColor : Color.orange).opacity(0.16),
-                                        in: Capsule()
-                                    )
-                                    .foregroundStyle(sumOk ? positiveColor : Color.orange)
+                                TRBadgePill(
+                                    text: "Suma objetivos: \(TRFormatters.formatPercent(plan.totalPesoObjetivoPct))",
+                                    color: sumOk ? positiveColor : .orange,
+                                    font: .caption.weight(.bold),
+                                    horizontalPadding: 10,
+                                    verticalPadding: 4
+                                )
 
                                 Button("Igualar al actual") {
                                     coordinator.igualarObjetivosAlActual(perfil: perfil, resumen: resumen)
@@ -98,14 +92,10 @@ struct RebalanceoView: View {
                         }
                     }
                     .padding(16)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                    )
+                    .trCard(cornerRadius: 14, thin: true)
 
-                    // Tabla de activos y aportación recomendada
-                    VStack(alignment: .leading, spacing: 10) {
+                    // Tabla limpia sin cajas rígidas
+                    VStack(spacing: 0) {
                         HStack {
                             Text("Reparto sin ventas (solo nuevas compras)")
                                 .font(.headline)
@@ -115,81 +105,106 @@ struct RebalanceoView: View {
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
 
-                        Table(plan.rows) {
-                            TableColumn("Activo") { row in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.nombre)
-                                        .fontWeight(.semibold)
-                                        .lineLimit(1)
-                                    Text("\(row.simbolo) · \(TRFormatters.formatEUR(row.valorActual))")
-                                        .font(.caption.monospaced())
-                                        .foregroundStyle(.secondary)
-                                }
-                                .padding(.vertical, 2)
-                            }
+                        Divider().opacity(TRTheme.subtleDividerOpacity)
 
-                            TableColumn("% actual") { row in
-                                Text(TRFormatters.formatPercent(row.pesoActualPct))
-                                    .monospacedDigit()
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                            .width(min: 76, ideal: 86)
+                        HStack(spacing: 12) {
+                            Text("ACTIVO")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("% ACTUAL")
+                                .frame(width: 86, alignment: .trailing)
+                            Text("% OBJETIVO")
+                                .frame(width: 106, alignment: .trailing)
+                            Text("DESVIACIÓN")
+                                .frame(width: 126, alignment: .trailing)
+                            Text("APORTACIÓN RECOM.")
+                                .frame(width: 148, alignment: .trailing)
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .tracking(0.4)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(Color.primary.opacity(0.025))
 
-                            TableColumn("% objetivo") { row in
-                                TargetPctEditorCell(
-                                    initialPct: row.pesoObjetivoPct,
-                                    onCommit: { newVal in
-                                        coordinator.guardarObjetivoRebalanceo(
-                                            perfil: perfil,
-                                            simbolo: row.simbolo,
-                                            porcentaje: newVal
-                                        )
+                        Divider().opacity(TRTheme.subtleDividerOpacity)
+
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(plan.rows.enumerated()), id: \.element.id) { idx, row in
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(row.nombre)
+                                            .font(.body.weight(.semibold))
+                                            .lineLimit(1)
+                                        Text("\(row.simbolo) · \(TRFormatters.formatEUR(row.valorActual))")
+                                            .font(.caption.monospaced())
+                                            .foregroundStyle(.secondary)
                                     }
-                                )
-                            }
-                            .width(min: 94, ideal: 104)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                            TableColumn("Desviación") { row in
-                                VStack(alignment: .trailing, spacing: 1) {
-                                    let isOver = row.desviacionPct > 0.25
-                                    let isUnder = row.desviacionPct < -0.25
-                                    Text(TRFormatters.formatPercent(row.desviacionPct, signed: true))
-                                        .fontWeight(.semibold)
-                                        .foregroundStyle(isUnder ? Color.orange : (isOver ? Color.secondary : positiveColor))
+                                    Text(TRFormatters.formatPercent(row.pesoActualPct))
                                         .monospacedDigit()
-                                    Text(TRFormatters.formatSignedEUR(row.desviacionEur))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
-                                }
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
+                                        .frame(width: 86, alignment: .trailing)
 
-                            TableColumn("Aportación recomendada") { row in
-                                VStack(alignment: .trailing, spacing: 1) {
-                                    Text(TRFormatters.formatEUR(row.aportacionRecomendadaEur))
-                                        .fontWeight(.bold)
-                                        .foregroundStyle(row.aportacionRecomendadaEur > 0 ? positiveColor : .secondary)
-                                        .monospacedDigit()
-                                    if plan.nuevaAportacionEur > 0 {
-                                        Text("→ \(TRFormatters.formatPercent(row.pesoProyectadoPct))")
+                                    TargetPctEditorCell(
+                                        initialPct: row.pesoObjetivoPct,
+                                        onCommit: { newVal in
+                                            coordinator.guardarObjetivoRebalanceo(
+                                                perfil: perfil,
+                                                simbolo: row.simbolo,
+                                                porcentaje: newVal
+                                            )
+                                        }
+                                    )
+                                    .frame(width: 106, alignment: .trailing)
+
+                                    VStack(alignment: .trailing, spacing: 2) {
+                                        let isOver = row.desviacionPct > 0.25
+                                        let isUnder = row.desviacionPct < -0.25
+                                        Text(TRFormatters.formatPercent(row.desviacionPct, signed: true))
+                                            .fontWeight(.semibold)
+                                            .foregroundStyle(isUnder ? Color.orange : (isOver ? Color.secondary : positiveColor))
+                                            .monospacedDigit()
+                                        Text(TRFormatters.formatSignedEUR(row.desviacionEur))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
                                     }
+                                    .frame(width: 126, alignment: .trailing)
+
+                                    VStack(alignment: .trailing, spacing: 2) {
+                                        Text(TRFormatters.formatEUR(row.aportacionRecomendadaEur))
+                                            .fontWeight(.bold)
+                                            .foregroundStyle(row.aportacionRecomendadaEur > 0 ? positiveColor : .secondary)
+                                            .monospacedDigit()
+                                        if plan.nuevaAportacionEur > 0 {
+                                            Text("→ \(TRFormatters.formatPercent(row.pesoProyectadoPct))")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .monospacedDigit()
+                                        }
+                                    }
+                                    .frame(width: 148, alignment: .trailing)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                                .background(hoveredRowID == row.id ? TRTheme.rowHover : Color.clear)
+                                .onHover { hovering in
+                                    hoveredRowID = hovering ? row.id : (hoveredRowID == row.id ? nil : hoveredRowID)
+                                }
+
+                                if idx < plan.rows.count - 1 {
+                                    Divider()
+                                        .opacity(TRTheme.subtleDividerOpacity)
+                                        .padding(.horizontal, 16)
+                                }
                             }
                         }
-                        .frame(minHeight: min(460, CGFloat(max(3, plan.rows.count + 1)) * 46))
                     }
-                    .padding(18)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .trCard(cornerRadius: 16)
                 }
             }
             .padding(24)
@@ -217,7 +232,7 @@ private struct TargetPctEditorCell: View {
                 .textFieldStyle(.roundedBorder)
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
-                .frame(width: 64)
+                .frame(width: 66)
                 .onSubmit { commitValue() }
                 .onChange(of: initialPct) { _, newVal in
                     let formatted = newVal == 0 ? "" : String(format: "%.1f", newVal).replacingOccurrences(of: ".", with: ",")
@@ -229,7 +244,6 @@ private struct TargetPctEditorCell: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
         .onChange(of: text) { _, _ in
             commitValue()
         }

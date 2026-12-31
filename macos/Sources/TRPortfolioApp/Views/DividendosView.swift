@@ -79,11 +79,7 @@ struct DividendosView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(44)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                    )
+                    .trCard(cornerRadius: 16)
                 } else {
                     let yearLabels = report.years.map { String($0.year) }
                     let paletteRange = yearLabels.enumerated().map { idx, _ in
@@ -118,7 +114,7 @@ struct DividendosView: View {
                         }
                         .frame(height: 290)
 
-                        Divider()
+                        Divider().opacity(TRTheme.subtleDividerOpacity)
 
                         // Resumen anual: Total acumulado + Media mensual (€/mes)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
@@ -145,20 +141,12 @@ struct DividendosView: View {
                                         .monospacedDigit()
                                 }
                                 .padding(14)
-                                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
-                                )
+                                .trCard(cornerRadius: 12, thin: true)
                             }
                         }
                     }
                     .padding(18)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                    )
+                    .trCard(cornerRadius: 16)
                 }
             }
             .padding(24)

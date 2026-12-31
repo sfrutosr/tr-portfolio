@@ -35,6 +35,8 @@ struct TRPortfolioApp: App {
                     NSApp.activate(ignoringOtherApps: true)
                 }
         }
+        .windowStyle(.automatic)
+        .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(after: .newItem) {
                 Button("Importar CSV de Trade Republic…") {

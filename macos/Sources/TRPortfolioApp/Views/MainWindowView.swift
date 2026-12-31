@@ -15,7 +15,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .resumen: return "chart.line.uptrend.xyaxis"
-        case .posiciones: return "list.bullet.rectangle"
+        case .posiciones: return "square.stack.3d.up"
         case .fiscalidad: return "doc.text"
         case .rebalanceo: return "slider.horizontal.3"
         case .simulador: return "sparkles"
@@ -46,14 +46,27 @@ struct MainWindowView: View {
         @Bindable var bindableCoordinator = coordinator
 
         NavigationSplitView {
-            List(SidebarSection.allCases, selection: $selectedSection) { section in
-                Label(section.rawValue, systemImage: section.systemImage)
-                    .tag(section)
+            List(selection: $selectedSection) {
+                Section("Cartera") {
+                    sidebarRow(.resumen)
+                    sidebarRow(.posiciones)
+                    sidebarRow(.dividendos)
+                }
+                Section("Planificación e IRPF") {
+                    sidebarRow(.rebalanceo)
+                    sidebarRow(.simulador)
+                    sidebarRow(.fiscalidad)
+                }
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 190, ideal: 215, max: 250)
+            .navigationSplitViewColumnWidth(min: 195, ideal: 220, max: 255)
         } detail: {
             ZStack {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .opacity(0.35)
+                    .ignoresSafeArea()
+
                 if let perfil = activeProfile {
                     let resumen = coordinator.calcularResumen(perfil: perfil)
                     detailContent(for: selectedSection ?? .resumen, perfil: perfil, resumen: resumen)
@@ -208,6 +221,17 @@ struct MainWindowView: View {
     }
 
     // MARK: - Subvistas
+
+    private func sidebarRow(_ section: SidebarSection) -> some View {
+        Label {
+            Text(section.rawValue)
+                .font(.body.weight(selectedSection == section ? .semibold : .regular))
+        } icon: {
+            Image(systemName: section.systemImage)
+                .symbolRenderingMode(.hierarchical)
+        }
+        .tag(section)
+    }
 
     @ViewBuilder
     private func detailContent(for section: SidebarSection, perfil: Perfil, resumen: ResumenCartera) -> some View {

@@ -17,15 +17,11 @@ struct SimuladorView: View {
     @ViewState private var hoveredYearIdx: Int?
 
     private var accentGreen: Color {
-        colorScheme == .dark
-            ? Color(red: 0.0, green: 0.706, blue: 0.392)
-            : Color(red: 0.0, green: 0.600, blue: 0.333)
+        TRTheme.positive(colorScheme)
     }
 
     private var contributedLineColor: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.48)
-            : Color.black.opacity(0.38)
+        TRTheme.investedLine(colorScheme)
     }
 
     private var baseline: SimulatorBaseline {
@@ -159,11 +155,7 @@ struct SimuladorView: View {
                     }
                     .padding(18)
                     .frame(width: 335)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                    )
+                    .trCard(cornerRadius: 14)
 
                     // Panel derecho: KPIs + Gráfico Swift Charts
                     VStack(alignment: .leading, spacing: 14) {
@@ -183,7 +175,7 @@ struct SimuladorView: View {
                             simKPICard(
                                 title: "Beneficio interés compuesto",
                                 value: TRFormatters.formatSignedEUR(proj.compoundGain),
-                                color: proj.compoundGain >= 0 ? accentGreen : Color.red,
+                                color: proj.compoundGain >= 0 ? accentGreen : TRTheme.negative(colorScheme),
                                 subtitle: "\(TRFormatters.formatPercent(proj.compoundGainPct, signed: true)) sobre aportado"
                             )
                         }
@@ -297,7 +289,7 @@ struct SimuladorView: View {
                                         .monospacedDigit()
                                     Text("Interés compuesto: \(TRFormatters.formatSignedEUR(hp.beneficioCompuesto))")
                                         .font(.caption.weight(.semibold))
-                                        .foregroundStyle(hp.beneficioCompuesto >= 0 ? accentGreen : .red)
+                                        .foregroundStyle(hp.beneficioCompuesto >= 0 ? accentGreen : TRTheme.negative(colorScheme))
                                         .monospacedDigit()
                                 }
                                 .padding(10)
@@ -311,11 +303,7 @@ struct SimuladorView: View {
                             }
                         }
                         .padding(16)
-                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14)
-                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                        )
+                        .trCard(cornerRadius: 16)
 
                         Text("Simulación teórica basada en rentabilidad anual constante con capitalización mensual. No incluye impuestos ni inflación.")
                             .font(.caption2)
@@ -397,11 +385,7 @@ struct SimuladorView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .trCard(cornerRadius: 12, thin: true)
     }
 
     private func compactAxisEUR(_ v: Double) -> String {

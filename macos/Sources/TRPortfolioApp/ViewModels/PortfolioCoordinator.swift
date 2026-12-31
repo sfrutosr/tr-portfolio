@@ -70,6 +70,10 @@ final class PortfolioCoordinator {
 
     // Preferencias persistidas en UserDefaults
     private static let showMenuBarExtraKey = "tr_portfolio_show_menubar_extra_v1"
+    private static let showMarketTickerKey = "showMarketTicker"
+    private static let portfolioGoalAmountKey = "portfolioGoalAmount"
+    private static let portfolioGoalNameKey = "portfolioGoalName"
+    private static let marketTickerCacheKey = "tr_portfolio_market_ticker_cache_v1"
 
     var showMenuBarExtra: Bool {
         didSet {
@@ -77,11 +81,37 @@ final class PortfolioCoordinator {
         }
     }
 
+    var showMarketTicker: Bool {
+        didSet {
+            UserDefaults.standard.set(showMarketTicker, forKey: Self.showMarketTickerKey)
+            if showMarketTicker && marketTickerQuotes.isEmpty {
+                Task { await refreshMarketTicker(force: true) }
+            }
+        }
+    }
+
+    var portfolioGoalAmount: Double {
+        didSet {
+            let safe = (portfolioGoalAmount.isFinite && portfolioGoalAmount > 0) ? portfolioGoalAmount : 0
+            UserDefaults.standard.set(safe, forKey: Self.portfolioGoalAmountKey)
+        }
+    }
+
+    var portfolioGoalName: String {
+        didSet {
+            UserDefaults.standard.set(portfolioGoalName, forKey: Self.portfolioGoalNameKey)
+        }
+    }
+
+    var marketTickerQuotes: [MarketTickerQuote] = []
+    var isLoadingMarketTicker: Bool = false
+
     // Triggers compartidos entre la barra de menús Archivo/Ver y MainWindowView
     var showImportCSVSheet: Bool = false
     var showExportBackupSheet: Bool = false
     var showRestoreBackupSheet: Bool = false
     var focusPositionsSearchTrigger: Int = 0
+    var preferredPositionsDisplayMode: String?
 
     // Previsualización previa a confirmar importación CSV (v1.3.0)
     var pendingCSVPreview: CSVImportPreview?
@@ -92,7 +122,7 @@ final class PortfolioCoordinator {
     var showUpdateResultSheet: Bool = false
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5.0"
     }
 
     private var repository: LocalPortfolioRepository
@@ -118,6 +148,18 @@ final class PortfolioCoordinator {
             self.showMenuBarExtra = true
         } else {
             self.showMenuBarExtra = UserDefaults.standard.bool(forKey: Self.showMenuBarExtraKey)
+        }
+        if UserDefaults.standard.object(forKey: Self.showMarketTickerKey) == nil {
+            self.showMarketTicker = true
+        } else {
+            self.showMarketTicker = UserDefaults.standard.bool(forKey: Self.showMarketTickerKey)
+        }
+        let storedGoal = UserDefaults.standard.double(forKey: Self.portfolioGoalAmountKey)
+        self.portfolioGoalAmount = (storedGoal.isFinite && storedGoal > 0) ? storedGoal : 0
+        self.portfolioGoalName = UserDefaults.standard.string(forKey: Self.portfolioGoalNameKey) ?? ""
+        if let cachedData = UserDefaults.standard.data(forKey: Self.marketTickerCacheKey),
+           let decodedQuotes = try? JSONDecoder().decode([MarketTickerQuote].self, from: cachedData) {
+            self.marketTickerQuotes = decodedQuotes
         }
         let loaded = resolvedRepo.load()
         self.database = loaded
@@ -334,6 +376,10 @@ final class PortfolioCoordinator {
         guard !didRunAutoRefreshCheck else { return }
         didRunAutoRefreshCheck = true
 
+        if showMarketTicker {
+            Task { await refreshMarketTicker(force: false) }
+        }
+
         let userMappings = database.mapeos.filter { !$0.simbolo.hasPrefix("__BENCH_") }
         let lastDate = userMappings.compactMap(\.ultimaActualizacion).max()
         guard AutoRefreshPolicy.shouldAutoRefresh(
@@ -346,6 +392,35 @@ final class PortfolioCoordinator {
         isAutoRefreshing = true
         await actualizarPrecios(perfil: activeProfile, forzarReResolucion: false, silencioso: true)
         isAutoRefreshing = false
+    }
+
+    /// Descarga y cachea las cotizaciones globales del Market Ticker (`EUR/USD`, `BTC`, `Oro`, `S&P 500`, `Petróleo`).
+    func refreshMarketTicker(force: Bool = false) async {
+        guard showMarketTicker, !isLoadingMarketTicker else { return }
+        if !force, let newest = marketTickerQuotes.map(\.updatedAt).max(),
+           Date().timeIntervalSince(newest) < 900, !marketTickerQuotes.isEmpty {
+            return
+        }
+        isLoadingMarketTicker = true
+        defer { isLoadingMarketTicker = false }
+
+        let fetched = await yahooService.fetchMarketTickerQuotes()
+        if !fetched.isEmpty {
+            marketTickerQuotes = fetched
+            if let data = try? JSONEncoder().encode(fetched) {
+                UserDefaults.standard.set(data, forKey: Self.marketTickerCacheKey)
+            }
+        }
+    }
+
+    func openPositionsTable() {
+        preferredPositionsDisplayMode = "tabla"
+        selectedSection = .posiciones
+    }
+
+    func openPositionsMap() {
+        preferredPositionsDisplayMode = "mapa"
+        selectedSection = .posiciones
     }
 
     /// Selecciona un benchmark y descarga/cachea su histórico en segundo plano si no está actualizado.
@@ -434,6 +509,9 @@ final class PortfolioCoordinator {
         if !silencioso { errorMessage = nil }
         isWorking = true
         await yahooService.clearFXCache()
+        if showMarketTicker {
+            Task { await refreshMarketTicker(force: true) }
+        }
 
         // 1. Recolectar cualquier activo del perfil activo que todavía no tenga mapeo
         if let perfil {

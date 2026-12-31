@@ -660,6 +660,46 @@ public actor YahooFinanceService {
         )
     }
 
+    /// Descarga en paralelo las cotizaciones clave del Market Ticker (`EUR/USD`, `BTC`, `Oro`, `S&P 500`, `Petróleo`).
+    /// Si algún instrumento falla temporalmente, lo omite sin bloquear el resto.
+    public func fetchMarketTickerQuotes() async -> [MarketTickerQuote] {
+        await withTaskGroup(of: MarketTickerQuote?.self, returning: [MarketTickerQuote].self) { group in
+            for instrument in MarketTickerInstrument.allCases {
+                group.addTask {
+                    await self.fetchSingleMarketTickerQuote(for: instrument)
+                }
+            }
+            var quotes: [MarketTickerQuote] = []
+            for await q in group {
+                if let q { quotes.append(q) }
+            }
+            return quotes.sorted { $0.instrument.displayOrder < $1.instrument.displayOrder }
+        }
+    }
+
+    private func fetchSingleMarketTickerQuote(for instrument: MarketTickerInstrument) async -> MarketTickerQuote? {
+        for candidate in instrument.candidateTickers {
+            guard let encoded = candidate.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { continue }
+            guard let data = try? await performGET(pathAndQuery: "/v8/finance/chart/\(encoded)?range=5d&interval=1d"),
+                  let resp = try? JSONDecoder().decode(YahooChartResponse.self, from: data),
+                  let res = resp.chart.result?.first else {
+                continue
+            }
+            let closes = res.indicators?.quote?.first?.close ?? []
+            if let quote = MarketTickerEngine.extractQuote(
+                instrument: instrument,
+                tickerUsed: candidate,
+                closes: closes,
+                regularMarketPrice: res.meta?.regularMarketPrice,
+                previousClose: res.meta?.previousClose ?? res.meta?.chartPreviousClose,
+                currency: res.meta?.currency
+            ) {
+                return quote
+            }
+        }
+        return nil
+    }
+
     /// Consulta la API pública OpenFIGI v3 para descubrir los tickers en Xetra (`GY`) y Fráncfort (`GF`) de cualquier ISIN.
     /// Falla silenciosamente devolviendo listas vacías si no hay red o hay límite temporal de peticiones.
     private func fetchOpenFIGIGermanTickers(for isin: String) async -> (xetra: [String], frankfurt: [String]) {
@@ -777,6 +817,8 @@ private struct YahooChartMeta: Decodable {
     let exchangeName: String?
     let shortName: String?
     let regularMarketPrice: Double?
+    let previousClose: Double?
+    let chartPreviousClose: Double?
 }
 
 private struct YahooChartIndicators: Decodable {

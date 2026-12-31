@@ -172,6 +172,7 @@ public struct ResumenCartera: Sendable {
     public let rentabilidadNoRealizadaPct: Double?
     public let comisionesTotales: Double
     public let dividendosTotales: Double
+    public let dividendosYTD: Double
     public let interesesTotales: Double
     public let activosConPrecio: Int
     public let totalOperaciones: Int
@@ -340,7 +341,8 @@ public enum PortfolioEngine {
         transacciones: [TxSnapshot],
         mapeosPorSimbolo: [String: MapeoValoracion],
         ajustesPorSimbolo: [String: (modo: ModoAjusteCoste, importeEur: Double)] = [:],
-        incluirPerksComoInvertido: Bool = false
+        incluirPerksComoInvertido: Bool = false,
+        referenceDate: Date = Date()
     ) -> ResumenCartera {
         let splitsBySymbol = mapeosPorSimbolo.mapValues(\.splits)
         let normalizedTxs = normalizeTransactionsForCalculation(transacciones, splitsBySymbol: splitsBySymbol)
@@ -379,14 +381,19 @@ public enum PortfolioEngine {
         var map: [String: Acum] = [:]
         var comisionesTotales = 0.0
         var dividendosTotales = 0.0
+        var dividendosYTD = 0.0
         var interesesTotales = 0.0
         var numeroCompras = 0
+        let currentYearPrefix = "\(Calendar(identifier: .gregorian).component(.year, from: referenceDate))-"
 
         for tx in sorted {
             comisionesTotales += tx.fee
             switch tx.tipo {
             case .dividend:
                 dividendosTotales += tx.amount
+                if tx.fechaISO.hasPrefix(currentYearPrefix) {
+                    dividendosYTD += tx.amount
+                }
                 continue
             case .interestPayment:
                 interesesTotales += tx.amount
@@ -576,6 +583,7 @@ public enum PortfolioEngine {
             rentabilidadNoRealizadaPct: pnlTotalPct,
             comisionesTotales: comisionesTotales,
             dividendosTotales: dividendosTotales,
+            dividendosYTD: (dividendosYTD * 100.0).rounded() / 100.0,
             interesesTotales: interesesTotales,
             activosConPrecio: activosConPrecio,
             totalOperaciones: normalizedTxs.count,

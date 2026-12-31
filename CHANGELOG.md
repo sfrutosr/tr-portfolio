@@ -4,6 +4,19 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.5.0] — 2026-12-31
+
+### Añadido
+- **Nuevo Dashboard todo-en-uno en `Resumen` (estilo Trefolio):**
+  - **Tira superior de mercado opcional (`Market Ticker`):** cotizaciones clave (`EUR/USD`, `BTC`, `Oro`, `S&P 500` y `Petróleo`) obtenidas en paralelo y cacheadas por `YahooFinanceService`, mostrando precio y variación porcentual diaria en verde/rojo, con opción para mostrarla u ocultarla en **Ajustes (`⌘,`)** (`showMarketTicker`).
+  - **Layout adaptativo en 2 columnas asimétricas (≥ `980 pt`):** columna principal izquierda (~66 %) con el gráfico de evolución (`Valor | Rendimiento`, rangos `1D`–`Todo`, selector de *benchmark* y timestamp discreto de última sincronización) más una **mini-tabla integrada de posiciones** con buscador rápido, ordenación compacta (*Peso*, *Movimiento diario*, *Rentabilidad*), clic directo a la ficha de detalle del activo y enlace *"Ver todas"*.
+  - **Tarjeta de Objetivo (*My Goal*):** meta de patrimonio configurable en `€` y nombre personalizado desde **Ajustes (`⌘,`)** o el icono de lápiz de la tarjeta, con barra de progreso en verde esmeralda y soporte para Modo Privacidad (`⌘P`).
+  - **Grid compacto de KPIs (`2×3`):** *Coste (Invertido)*, *Ganancia / Pérdida*, *XIRR (TIR)*, *TWR*, *Drawdown máx.* y *Dividendos YTD*.
+  - **Tarjeta de Asignación (*Allocation* — Donut nativo):** gráfico de anillo con **`SectorMark`** de `Swift Charts`, Patrimonio total en el centro (enmascarado en Modo Privacidad), pestañas **`Tipo | Divisa`**, leyenda compacta y enlace *"Ver más"* hacia el Treemap de `Posiciones`.
+- **Localización y tests:** añadidas todas las nuevas claves en `L10n` (`ES`/`EN`) y tests unitarios (`Phase8V150DashboardTests`) para `PortfolioGoalEngine` (sin divisiones por cero/NaN), `MarketTickerEngine`, ordenación de mini-posiciones y `dividendosYTD`.
+
+---
+
 ## [1.4.0] — 2026-12-31
 
 ### Añadido

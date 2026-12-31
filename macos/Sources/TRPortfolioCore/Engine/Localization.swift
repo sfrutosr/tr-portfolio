@@ -504,6 +504,48 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case seriesIntradayNoteFmt
     case assetSeriesNoHistory
     case assetSeriesNoIntradayFmt
+
+    // Dashboard v1.5.0 (Market Ticker, Objetivo, KPIs 2x3, Asignación Donut, Mini-Posiciones)
+    case tickerGold
+    case tickerOil
+    case tickerRefreshing
+    case settingsShowMarketTickerTitle
+    case settingsShowMarketTickerSub
+    case settingsGoalSection
+    case settingsGoalNameLabel
+    case settingsGoalNamePlaceholder
+    case settingsGoalAmountLabel
+    case settingsGoalHint
+    case dashboardGoalDefaultTitle
+    case dashboardGoalCompletedFmt
+    case dashboardGoalRemainingFmt
+    case dashboardGoalReached
+    case dashboardGoalUnsetHint
+    case dashboardGoalConfigure
+    case dashboardGoalEditHelp
+    case dashboardGoalSheetTitle
+    case dashboardGoalClear
+    case dashboardKPICost
+    case dashboardKPIGainLoss
+    case dashboardKPIXIRR
+    case dashboardKPITWR
+    case dashboardKPIDrawdown
+    case dashboardKPIDividendsYTD
+    case dashboardKPIDividendsAllFmt
+    case dashboardAllocationTitle
+    case dashboardAllocationTabType
+    case dashboardAllocationTabCurrency
+    case dashboardAllocationShowMore
+    case dashboardAllocationEmpty
+    case dashboardPositionsTitle
+    case dashboardPositionsSearchPlaceholder
+    case dashboardPositionsViewAll
+    case dashboardPositionsNoMatches
+    case dashboardSortWeight
+    case dashboardSortDaily
+    case dashboardSortReturn
+    case dashboardColDaily
+    case dashboardLastSyncFmt
 }
 
 /// Diccionario centralizado bilingüe (Español / Inglés) en Swift puro.
@@ -984,7 +1026,48 @@ public enum L10n {
         .seriesIntradayClosedNoteFmt: "Intradía %@ (%@–%@) · %d en último cierre",
         .seriesIntradayNoteFmt: "Intradía %@ (%@–%@)",
         .assetSeriesNoHistory: "Sin histórico de cotizaciones para este activo.",
-        .assetSeriesNoIntradayFmt: "Sin velas intradía · Último cierre (%@)"
+        .assetSeriesNoIntradayFmt: "Sin velas intradía · Último cierre (%@)",
+
+        .tickerGold: "Oro",
+        .tickerOil: "Petróleo",
+        .tickerRefreshing: "Cargando mercado…",
+        .settingsShowMarketTickerTitle: "Mostrar tira de mercado superior (Market Ticker)",
+        .settingsShowMarketTickerSub: "Muestra EUR/USD, BTC, Oro, S&P 500 y Petróleo en la parte superior de Resumen.",
+        .settingsGoalSection: "Objetivo de patrimonio",
+        .settingsGoalNameLabel: "Nombre del objetivo",
+        .settingsGoalNamePlaceholder: "Ej. Objetivo 2027",
+        .settingsGoalAmountLabel: "Meta en euros (€)",
+        .settingsGoalHint: "Se muestra como tarjeta de progreso en Resumen. Déjalo en 0 para desactivar la meta.",
+        .dashboardGoalDefaultTitle: "Mi Objetivo",
+        .dashboardGoalCompletedFmt: "%@ completado",
+        .dashboardGoalRemainingFmt: "Faltan %@",
+        .dashboardGoalReached: "¡Objetivo alcanzado!",
+        .dashboardGoalUnsetHint: "Define una meta de patrimonio para seguir tu progreso visualmente.",
+        .dashboardGoalConfigure: "Configurar",
+        .dashboardGoalEditHelp: "Editar objetivo de patrimonio",
+        .dashboardGoalSheetTitle: "Editar objetivo de patrimonio",
+        .dashboardGoalClear: "Quitar objetivo",
+        .dashboardKPICost: "Coste (Invertido)",
+        .dashboardKPIGainLoss: "Ganancia / Pérdida",
+        .dashboardKPIXIRR: "XIRR (TIR)",
+        .dashboardKPITWR: "TWR",
+        .dashboardKPIDrawdown: "Drawdown máx.",
+        .dashboardKPIDividendsYTD: "Dividendos YTD",
+        .dashboardKPIDividendsAllFmt: "Total histórico: %@",
+        .dashboardAllocationTitle: "Asignación",
+        .dashboardAllocationTabType: "Tipo",
+        .dashboardAllocationTabCurrency: "Divisa",
+        .dashboardAllocationShowMore: "Ver más",
+        .dashboardAllocationEmpty: "Sin activos valorados",
+        .dashboardPositionsTitle: "Posiciones",
+        .dashboardPositionsSearchPlaceholder: "Buscar por ticker o nombre…",
+        .dashboardPositionsViewAll: "Ver todas",
+        .dashboardPositionsNoMatches: "Sin activos que coincidan con el filtro.",
+        .dashboardSortWeight: "Peso",
+        .dashboardSortDaily: "Movimiento diario",
+        .dashboardSortReturn: "Rentabilidad",
+        .dashboardColDaily: "1D",
+        .dashboardLastSyncFmt: "Última sincronización: %@"
     ]
 
     // MARK: - English Table (EN)
@@ -1432,6 +1515,47 @@ public enum L10n {
         .seriesIntradayClosedNoteFmt: "Intraday %@ (%@–%@) · %d at last close",
         .seriesIntradayNoteFmt: "Intraday %@ (%@–%@)",
         .assetSeriesNoHistory: "No price history available for this asset.",
-        .assetSeriesNoIntradayFmt: "No intraday candles · Last close (%@)"
+        .assetSeriesNoIntradayFmt: "No intraday candles · Last close (%@)",
+
+        .tickerGold: "Gold",
+        .tickerOil: "Oil",
+        .tickerRefreshing: "Loading market…",
+        .settingsShowMarketTickerTitle: "Show top market ticker strip",
+        .settingsShowMarketTickerSub: "Displays EUR/USD, BTC, Gold, S&P 500 and Oil at the top of Overview.",
+        .settingsGoalSection: "Portfolio Goal",
+        .settingsGoalNameLabel: "Goal name",
+        .settingsGoalNamePlaceholder: "e.g. 2027 Goal",
+        .settingsGoalAmountLabel: "Target amount (€)",
+        .settingsGoalHint: "Shown as a progress card in Overview. Leave at 0 to disable the target.",
+        .dashboardGoalDefaultTitle: "My Goal",
+        .dashboardGoalCompletedFmt: "%@ completed",
+        .dashboardGoalRemainingFmt: "%@ remaining",
+        .dashboardGoalReached: "Goal reached!",
+        .dashboardGoalUnsetHint: "Set a portfolio wealth target to track your progress visually.",
+        .dashboardGoalConfigure: "Set goal",
+        .dashboardGoalEditHelp: "Edit portfolio goal",
+        .dashboardGoalSheetTitle: "Edit Portfolio Goal",
+        .dashboardGoalClear: "Clear goal",
+        .dashboardKPICost: "Cost Basis",
+        .dashboardKPIGainLoss: "Gain / Loss",
+        .dashboardKPIXIRR: "XIRR",
+        .dashboardKPITWR: "TWR",
+        .dashboardKPIDrawdown: "Max Drawdown",
+        .dashboardKPIDividendsYTD: "Dividends YTD",
+        .dashboardKPIDividendsAllFmt: "All-time total: %@",
+        .dashboardAllocationTitle: "Allocation",
+        .dashboardAllocationTabType: "Type",
+        .dashboardAllocationTabCurrency: "Currency",
+        .dashboardAllocationShowMore: "Show more",
+        .dashboardAllocationEmpty: "No valued assets",
+        .dashboardPositionsTitle: "Positions",
+        .dashboardPositionsSearchPlaceholder: "Search by ticker or name…",
+        .dashboardPositionsViewAll: "View all",
+        .dashboardPositionsNoMatches: "No assets match your search.",
+        .dashboardSortWeight: "Weight",
+        .dashboardSortDaily: "Daily move",
+        .dashboardSortReturn: "Return",
+        .dashboardColDaily: "1D",
+        .dashboardLastSyncFmt: "Last synced: %@"
     ]
 }

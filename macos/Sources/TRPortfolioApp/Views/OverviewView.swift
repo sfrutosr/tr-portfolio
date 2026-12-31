@@ -1,6 +1,21 @@
+import AppKit
 import Charts
 import SwiftUI
 import TRPortfolioCore
+
+private enum AllocationTab: String, CaseIterable, Identifiable {
+    case type
+    case currency
+
+    var id: String { rawValue }
+
+    func title(lang: ResolvedLanguage) -> String {
+        switch self {
+        case .type: return L10n.tr(.dashboardAllocationTabType, lang: lang)
+        case .currency: return L10n.tr(.dashboardAllocationTabCurrency, lang: lang)
+        }
+    }
+}
 
 struct OverviewView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
@@ -13,6 +28,12 @@ struct OverviewView: View {
     let onImportTap: () -> Void
 
     @ViewState private var hoveredIndex: Int?
+    @ViewState private var allocationTab: AllocationTab = .type
+    @ViewState private var miniSearchText: String = ""
+    @ViewState private var miniSortOption: DashboardPositionsSortOption = .weight
+    @ViewState private var selectedDetailPosition: PosicionAgregada?
+    @ViewState private var hoveredMiniRowID: String?
+    @ViewState private var showingGoalEditor: Bool = false
 
     private var privacy: Bool { coordinator.privacyMode }
 
@@ -66,35 +87,168 @@ struct OverviewView: View {
         return lower < upper ? (lower...upper) : (lower...(lower + 10))
     }
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if resumen.totalOperaciones == 0 {
-                    emptyPortfolioCard
-                } else {
-                    heroCard
-                    quickControlsBar
-                    secondaryKPIGrid
-                    exposureSection
-                }
+    private var filteredMiniPositions: [PosicionAgregada] {
+        let q = miniSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered: [PosicionAgregada]
+        if q.isEmpty {
+            filtered = resumen.posiciones
+        } else {
+            filtered = resumen.posiciones.filter {
+                $0.nombre.lowercased().contains(q)
+                    || $0.simbolo.lowercased().contains(q)
+                    || $0.tickerYahoo.lowercased().contains(q)
             }
-            .padding(24)
         }
-        .navigationTitle(l10n.t(.navResumenFmt, perfil.nombre))
+        return DashboardPositionsSortOption.sort(filtered, by: miniSortOption) { pos in
+            coordinator.variacionDiariaPct(para: pos.simbolo)
+        }
     }
 
-    // MARK: - Hero Card
+    var body: some View {
+        VStack(spacing: 0) {
+            if coordinator.showMarketTicker {
+                marketTickerBar
+                Divider().opacity(TRTheme.subtleDividerOpacity)
+            }
+
+            GeometryReader { proxy in
+                let isWide = proxy.size.width >= 980
+                let pad: CGFloat = 20
+                let innerWidth = max(0, proxy.size.width - pad * 2)
+                let rightColWidth = min(380, max(315, innerWidth * 0.335))
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if resumen.totalOperaciones == 0 {
+                            emptyPortfolioCard
+                        } else if isWide {
+                            HStack(alignment: .top, spacing: 18) {
+                                leftColumnContent
+                                    .frame(maxWidth: .infinity, alignment: .topLeading)
+
+                                rightColumnContent
+                                    .frame(width: rightColWidth, alignment: .topLeading)
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 16) {
+                                leftColumnContent
+                                rightColumnContent
+                            }
+                        }
+                    }
+                    .padding(pad)
+                }
+            }
+        }
+        .navigationTitle(l10n.t(.navResumenFmt, perfil.nombre))
+        .task {
+            if coordinator.showMarketTicker {
+                await coordinator.refreshMarketTicker(force: false)
+            }
+        }
+        .sheet(item: $selectedDetailPosition) { pos in
+            AssetDetailSheet(perfil: perfil, position: pos)
+        }
+        .sheet(isPresented: $showingGoalEditor) {
+            PortfolioGoalEditorSheet()
+        }
+    }
+
+    // MARK: - 1. Market Ticker Bar
+
+    private var marketTickerBar: some View {
+        HStack(spacing: 10) {
+            if coordinator.marketTickerQuotes.isEmpty {
+                HStack(spacing: 8) {
+                    if coordinator.isLoadingMarketTicker {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: "chart.line.uptrend.xyaxis")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(l10n.t(.tickerRefreshing))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 18) {
+                        ForEach(coordinator.marketTickerQuotes) { quote in
+                            marketTickerItem(quote)
+                        }
+                    }
+                    .padding(.vertical, 1)
+                }
+            }
+
+            Button {
+                Task { await coordinator.refreshMarketTicker(force: true) }
+            } label: {
+                if coordinator.isLoadingMarketTicker {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(coordinator.isLoadingMarketTicker)
+            .help(l10n.t(.toolbarRefreshPrices))
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 7)
+        .background(.thinMaterial)
+    }
+
+    private func marketTickerItem(_ quote: MarketTickerQuote) -> some View {
+        HStack(spacing: 6) {
+            Text(quote.instrument.label(lang: l10n.resolved))
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            Text(quote.formattedPrice(lang: l10n.resolved))
+                .font(.caption2.weight(.bold))
+                .monospacedDigit()
+
+            if let pct = quote.changePct, pct.isFinite {
+                let col = pct >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
+                Text(l10n.pct(pct, signed: true))
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(col)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(col.opacity(0.12), in: Capsule())
+            }
+        }
+        .help("\(quote.instrument.label(lang: l10n.resolved)) (\(quote.tickerUsed))")
+    }
+
+    // MARK: - 2. Left Column (Hero Chart + Mini-Positions)
+
+    private var leftColumnContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            heroCard
+            miniPositionsCard
+        }
+    }
 
     private var heroCard: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 24) {
-                VStack(alignment: .leading, spacing: 5) {
+        @Bindable var bindableCoordinator = coordinator
+
+        return VStack(alignment: .leading, spacing: 16) {
+            // Cabecera: Patrimonio total + selector Valor | Rendimiento
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(l10n.t(.overviewTotalWealth))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
                     Text(resumen.valorActualTotal.map { l10n.eur($0, privacy: privacy) } ?? "—")
-                        .font(.system(size: 40, weight: .bold))
+                        .font(.system(size: 38, weight: .bold))
                         .tracking(-0.8)
                         .monospacedDigit()
 
@@ -103,39 +257,39 @@ struct OverviewView: View {
                             Image(systemName: deltaEur >= 0 ? "arrow.up.right" : "arrow.down.right")
                                 .font(.caption.bold())
                             Text(l10n.signedEur(deltaEur, privacy: privacy))
-                                .font(.title3.weight(.bold))
+                                .font(.headline.weight(.bold))
                                 .monospacedDigit()
                             if let pct = series.deltaPct {
                                 Text("(\(l10n.pct(pct, signed: true)))")
-                                    .font(.headline.weight(.semibold))
+                                    .font(.subheadline.weight(.semibold))
                                     .monospacedDigit()
                             }
                             Text("· \(series.range.descripcion(lang: l10n.resolved))")
-                                .font(.subheadline)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .foregroundStyle(trendColor)
-                        .padding(.top, 2)
+                        .padding(.top, 1)
                     } else if let pnl = resumen.rentabilidadNoRealizadaEur {
                         HStack(spacing: 6) {
                             Image(systemName: pnl >= 0 ? "arrow.up.right" : "arrow.down.right")
                                 .font(.caption.bold())
                             Text(l10n.signedEur(pnl, privacy: privacy))
-                                .font(.title3.weight(.bold))
+                                .font(.headline.weight(.bold))
                                 .monospacedDigit()
                             if let pct = resumen.rentabilidadNoRealizadaPct {
                                 Text("(\(l10n.pct(pct, signed: true)))")
-                                    .font(.headline.weight(.semibold))
+                                    .font(.subheadline.weight(.semibold))
                                     .monospacedDigit()
                             }
                         }
                         .foregroundStyle(trendColor)
-                        .padding(.top, 2)
+                        .padding(.top, 1)
                     } else {
                         Text(l10n.t(.overviewPressRefreshToValue))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .padding(.top, 2)
+                            .padding(.top, 1)
                     }
 
                     if let totalPnL = resumen.rentabilidadNoRealizadaEur {
@@ -154,38 +308,42 @@ struct OverviewView: View {
                             }
                         }
                         .font(.caption)
-                        .padding(.top, 2)
+                        .padding(.top, 1)
                     }
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text(l10n.t(.overviewInvestedCapital))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(l10n.eur(resumen.capitalInvertidoTotal, privacy: privacy))
-                        .font(.title2.bold())
-                        .monospacedDigit()
-                    let buyWord = resumen.numeroCompras == 1 ? l10n.t(.overviewBuySingular) : l10n.t(.overviewBuyPlural)
-                    Text(l10n.t(.overviewAssetsCountFmt, resumen.numeroCompras, buyWord, resumen.posiciones.count))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-
-                    HStack(spacing: 6) {
-                        drawdownBadgeView
-                        twrBadgeView
-                        xirrBadgeView
+                // Selector Valor | Rendimiento
+                HStack(spacing: 2) {
+                    ForEach(HeroChartMode.allCases) { mode in
+                        let active = coordinator.heroChartMode == mode
+                        Button {
+                            hoveredIndex = nil
+                            coordinator.heroChartMode = mode
+                        } label: {
+                            Text(mode.titulo(lang: l10n.resolved))
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    active ? Color.primary : Color.clear,
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(active ? Color(nsColor: .windowBackgroundColor) : .secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.top, 2)
                 }
+                .padding(3)
+                .background(Color.primary.opacity(0.06), in: Capsule())
             }
 
             heroChartSection
 
-            HStack(spacing: 12) {
-                HStack(spacing: 4) {
+            // Barra de rangos + selector de Benchmark
+            HStack(spacing: 10) {
+                HStack(spacing: 3) {
                     ForEach(HeroChartRange.allCases) { range in
                         let isSelected = coordinator.heroRange == range
                         Button {
@@ -194,7 +352,7 @@ struct OverviewView: View {
                         } label: {
                             Text(range.pillLabel(lang: l10n.resolved))
                                 .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 11)
+                                .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
                                 .background(
                                     isSelected ? Color.primary : Color.clear,
@@ -206,10 +364,10 @@ struct OverviewView: View {
                     }
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
-                HStack(spacing: 10) {
-                    if series.hasHistory {
+                if series.hasHistory {
+                    HStack(spacing: 8) {
                         if let bench = benchmarkOverlay {
                             HStack(spacing: 5) {
                                 Rectangle()
@@ -238,8 +396,7 @@ struct OverviewView: View {
                             } label: {
                                 HStack(spacing: 4) {
                                     if coordinator.isLoadingBenchmark {
-                                        ProgressView()
-                                            .controlSize(.mini)
+                                        ProgressView().controlSize(.mini)
                                     } else {
                                         Image(systemName: "chart.xyaxis.line")
                                             .font(.caption2)
@@ -259,114 +416,40 @@ struct OverviewView: View {
                             .help(l10n.t(.benchSelectorHelp))
                         }
                     }
-
-                    HStack(spacing: 2) {
-                        ForEach(HeroChartMode.allCases) { mode in
-                            let active = coordinator.heroChartMode == mode
-                            Button {
-                                hoveredIndex = nil
-                                coordinator.heroChartMode = mode
-                            } label: {
-                                Text(mode.titulo(lang: l10n.resolved))
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(
-                                        active ? Color.primary : Color.clear,
-                                        in: Capsule()
-                                    )
-                                    .foregroundStyle(active ? Color(nsColor: .windowBackgroundColor) : .secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(3)
-                    .background(Color.primary.opacity(0.06), in: Capsule())
                 }
             }
+
+            Divider().opacity(TRTheme.subtleDividerOpacity)
+
+            // Pie discreto del gráfico: timestamp en esquina inferior izquierda + toggle Saveback/Stockperk
+            HStack(spacing: 12) {
+                if let updated = coordinator.ultimaActualizacionPrecios {
+                    let formattedDate = updated.formatted(
+                        Date.FormatStyle(date: .abbreviated, time: .shortened).locale(l10n.locale)
+                    )
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.caption2)
+                        Text(l10n.t(.dashboardLastSyncFmt, formattedDate))
+                            .font(.caption2)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Toggle(isOn: $bindableCoordinator.incluirPerksComoInvertido) {
+                    Text(l10n.t(.overviewPerksToggle))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .help(l10n.t(.overviewPerksToggleHelp))
+            }
         }
-        .padding(22)
+        .padding(20)
         .trCard(cornerRadius: 16)
-    }
-
-    @ViewBuilder
-    private var xirrBadgeView: some View {
-        let xirr = resumen.xirr
-        if let rate = xirr.ratePct, rate.isFinite {
-            let col = rate >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
-            TRBadgePill(
-                text: l10n.t(.overviewXIRRBadgeFmt, l10n.pct(rate, signed: true)),
-                color: col,
-                font: .caption.weight(.semibold),
-                horizontalPadding: 10,
-                verticalPadding: 4
-            )
-            .help(l10n.t(.overviewXIRRHelpFmt, xirr.spanDays))
-        } else if xirr.reason == "short_history" && resumen.valorActualTotal != nil {
-            TRBadgePill(
-                text: l10n.t(.overviewXIRRShortBadge),
-                color: .secondary,
-                font: .caption.weight(.medium),
-                horizontalPadding: 10,
-                verticalPadding: 4
-            )
-            .help(l10n.t(.overviewXIRRShortHelp))
-        }
-    }
-
-    @ViewBuilder
-    private var drawdownBadgeView: some View {
-        let dd = resumen.drawdown
-        if dd.hasData, let maxDD = dd.maxDrawdownPct, maxDD.isFinite {
-            let curDD = dd.currentDrawdownPct ?? 0
-            let statusPart = dd.isAtAllTimeHigh
-                ? l10n.t(.overviewDDAtATH)
-                : l10n.t(.overviewDDCurrentFmt, l10n.pct(curDD))
-            let badgeText = l10n.t(.overviewDDBadgeFmt, l10n.pct(maxDD), statusPart)
-            let badgeColor: Color = dd.isAtAllTimeHigh
-                ? TRTheme.positive(colorScheme)
-                : (abs(curDD) >= 10.0 ? TRTheme.negative(colorScheme) : .orange)
-            let rangeInfo: String = {
-                if let p = dd.peakDateISO, let t = dd.troughDateISO {
-                    return l10n.t(.overviewDDPeakTroughFmt, l10n.date(p), l10n.date(t))
-                }
-                return ""
-            }()
-            let recoveryInfo = dd.isAtAllTimeHigh
-                ? l10n.t(.overviewDDAtATHNote)
-                : l10n.t(.overviewDDFromATHNoteFmt, l10n.pct(curDD))
-
-            TRBadgePill(
-                text: badgeText,
-                color: badgeColor,
-                font: .caption.weight(.semibold),
-                horizontalPadding: 10,
-                verticalPadding: 4
-            )
-            .help(l10n.t(.overviewDDHelpFmt, l10n.pct(maxDD), rangeInfo, recoveryInfo))
-        }
-    }
-
-    @ViewBuilder
-    private var twrBadgeView: some View {
-        let twr = resumen.twr
-        if let cum = twr.cumulativePct, cum.isFinite {
-            let col = cum >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
-            let annDetail: String = {
-                if let ann = twr.annualizedPct, ann.isFinite {
-                    return l10n.t(.overviewTWRAnnualizedFmt, l10n.pct(ann, signed: true))
-                }
-                return ""
-            }()
-            TRBadgePill(
-                text: l10n.t(.overviewTWRBadgeFmt, l10n.pct(cum, signed: true)),
-                color: col,
-                font: .caption.weight(.semibold),
-                horizontalPadding: 10,
-                verticalPadding: 4
-            )
-            .help(l10n.t(.overviewTWRHelpFmt, annDetail))
-        }
     }
 
     // MARK: - Swift Charts + Hover Tooltip
@@ -380,7 +463,7 @@ struct OverviewView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 205)
+            .frame(height: 210)
             .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 12))
         } else {
             let isPerf = coordinator.heroChartMode == .rendimiento
@@ -488,7 +571,7 @@ struct OverviewView: View {
                             }
                     }
                 }
-                .frame(height: 215)
+                .frame(height: 225)
 
                 if let hp = hoveredPoint {
                     hoverTooltipView(for: hp, isPerf: isPerf)
@@ -559,130 +642,621 @@ struct OverviewView: View {
         )
     }
 
-    // MARK: - Quick Controls
+    // MARK: - Mini-Tabla de Posiciones Integrada
 
-    private var quickControlsBar: some View {
-        @Bindable var bindableCoordinator = coordinator
-        return HStack {
-            Toggle(isOn: $bindableCoordinator.incluirPerksComoInvertido) {
-                Text(l10n.t(.overviewPerksToggle))
-                    .font(.subheadline)
-            }
-            .toggleStyle(.checkbox)
-            .help(l10n.t(.overviewPerksToggleHelp))
+    private var miniPositionsCard: some View {
+        let rows = filteredMiniPositions
 
-            Spacer()
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Text(l10n.t(.dashboardPositionsTitle))
+                        .font(.headline)
+                    TRBadgePill(text: "\(resumen.posiciones.count)", color: .secondary)
+                }
 
-            if let updated = coordinator.ultimaActualizacionPrecios {
-                let formattedDate = updated.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(l10n.locale))
-                Text(l10n.t(.overviewUpdatedFmt, formattedDate))
-                    .font(.caption)
+                Spacer()
+
+                Button {
+                    coordinator.openPositionsTable()
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(l10n.t(.dashboardPositionsViewAll))
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .trCard(cornerRadius: 12, thin: true)
-    }
-
-    // MARK: - Secondary KPIs
-
-    private var secondaryKPIGrid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 14)], spacing: 14) {
-            kpiCard(title: l10n.t(.overviewFeesTotal), value: l10n.eur(resumen.comisionesTotales, privacy: privacy))
-            kpiCard(title: l10n.t(.overviewDividendsTotal), value: l10n.eur(resumen.dividendosTotales, privacy: privacy))
-            kpiCard(title: l10n.t(.overviewInterestTotal), value: l10n.eur(resumen.interesesTotales, privacy: privacy))
-            kpiCard(title: l10n.t(.overviewValuedAssets), value: "\(resumen.activosConPrecio) / \(resumen.posiciones.count)")
-        }
-    }
-
-    // MARK: - Exposición por Divisa y Tipo de Activo
-
-    @ViewBuilder
-    private var exposureSection: some View {
-        let exposure = coordinator.calcularExposicion(resumen: resumen, lang: l10n.resolved)
-        if !exposure.byCurrency.isEmpty || !exposure.byAssetType.isEmpty {
-            HStack(alignment: .top, spacing: 14) {
-                exposureCard(
-                    title: l10n.t(.overviewExposureCurrencyTitle),
-                    subtitle: l10n.t(.overviewExposureCurrencySubtitle),
-                    slices: exposure.byCurrency,
-                    palette: currencyBarColor(for:)
-                )
-
-                exposureCard(
-                    title: l10n.t(.overviewExposureTypeTitle),
-                    subtitle: l10n.t(.overviewExposureTypeSubtitle),
-                    slices: exposure.byAssetType,
-                    palette: assetTypeBarColor(for:)
-                )
-            }
-        }
-    }
-
-    private func exposureCard(
-        title: String,
-        subtitle: String,
-        slices: [ExposureSlice],
-        palette: @escaping (String) -> Color
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                Text(subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                }
             }
 
-            VStack(spacing: 10) {
-                ForEach(slices) { slice in
-                    let barColor = palette(slice.id)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(barColor)
-                                    .frame(width: 7, height: 7)
-                                Text(slice.label)
-                                    .font(.caption.weight(.semibold))
-                                Text("(\(slice.assetCount))")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                            }
-                            Spacer()
-                            Text(l10n.eur(slice.amountEur, privacy: privacy))
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField(l10n.t(.dashboardPositionsSearchPlaceholder), text: $miniSearchText)
+                        .textFieldStyle(.plain)
+                        .font(.subheadline)
+                    if !miniSearchText.isEmpty {
+                        Button {
+                            miniSearchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                            Text(l10n.pct(slice.percentage))
-                                .font(.caption.weight(.bold))
-                                .monospacedDigit()
-                                .frame(width: 54, alignment: .trailing)
                         }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
 
-                        GeometryReader { geo in
-                            let ratio = min(1.0, max(0.02, slice.percentage / 100.0))
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.primary.opacity(0.07))
-                                Capsule()
-                                    .fill(barColor.opacity(colorScheme == .dark ? 0.85 : 0.82))
-                                    .frame(width: geo.size.width * ratio)
+                Menu {
+                    ForEach(DashboardPositionsSortOption.allCases) { opt in
+                        Button {
+                            miniSortOption = opt
+                        } label: {
+                            if miniSortOption == opt {
+                                Label(opt.title(lang: l10n.resolved), systemImage: "checkmark")
+                            } else {
+                                Text(opt.title(lang: l10n.resolved))
                             }
                         }
-                        .frame(height: 6)
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.caption2)
+                        Text(miniSortOption.title(lang: l10n.resolved))
+                            .font(.caption.weight(.medium))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                    .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+
+            // Cabeceras compactas
+            HStack(spacing: 10) {
+                Text(l10n.t(.colAsset))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(l10n.t(.dashboardColDaily))
+                    .frame(width: 66, alignment: .trailing)
+                Text(l10n.t(.dashboardSortWeight))
+                    .frame(width: 58, alignment: .trailing)
+                Text(l10n.t(.colCurrentValue))
+                    .frame(width: 96, alignment: .trailing)
+                Text(l10n.t(.colReturn))
+                    .frame(width: 102, alignment: .trailing)
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.top, 2)
+
+            Divider().opacity(TRTheme.subtleDividerOpacity)
+
+            if rows.isEmpty {
+                Text(l10n.t(.dashboardPositionsNoMatches))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 20)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { idx, pos in
+                        miniPositionRow(pos)
+                        if idx < rows.count - 1 {
+                            Divider()
+                                .opacity(TRTheme.subtleDividerOpacity)
+                                .padding(.horizontal, 8)
+                        }
                     }
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .trCard(cornerRadius: 16, thin: true)
+    }
+
+    private func miniPositionRow(_ pos: PosicionAgregada) -> some View {
+        let dayPct = coordinator.variacionDiariaPct(para: pos.simbolo)
+        let isHovered = hoveredMiniRowID == pos.id
+
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(pos.nombre)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                HStack(spacing: 5) {
+                    Text(pos.tickerYahoo.isEmpty ? pos.simbolo : pos.tickerYahoo)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                    if let fx = pos.conversionDivisaEtiqueta {
+                        TRBadgePill(text: fx, color: .blue, font: .system(size: 9, weight: .semibold), horizontalPadding: 4, verticalPadding: 1)
+                    }
+                    if pos.factorSplitCombinado != 1 {
+                        TRBadgePill(text: "Split", color: .orange, font: .system(size: 9, weight: .semibold), horizontalPadding: 4, verticalPadding: 1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Group {
+                if let d = dayPct, d.isFinite {
+                    let col = d >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
+                    Text(l10n.pct(d, signed: true))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(col)
+                        .monospacedDigit()
+                } else {
+                    Text("—")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 66, alignment: .trailing)
+
+            Text(l10n.pct(pos.pesoCarteraPct))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .frame(width: 58, alignment: .trailing)
+
+            Text(pos.valorActual.map { l10n.eur($0, privacy: privacy) } ?? "—")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .frame(width: 96, alignment: .trailing)
+
+            VStack(alignment: .trailing, spacing: 1) {
+                if let pnl = pos.rentabilidadEur {
+                    let col = pnl >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
+                    Text(l10n.signedEur(pnl, privacy: privacy))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(col)
+                        .monospacedDigit()
+                    if let pct = pos.rentabilidadPct {
+                        Text(l10n.pct(pct, signed: true))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(col.opacity(0.9))
+                            .monospacedDigit()
+                    }
+                } else {
+                    Text("—")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 102, alignment: .trailing)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 9)
+        .background(
+            isHovered ? TRTheme.rowHover : Color.clear,
+            in: RoundedRectangle(cornerRadius: 8)
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            hoveredMiniRowID = hovering ? pos.id : (hoveredMiniRowID == pos.id ? nil : hoveredMiniRowID)
+            if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .onTapGesture {
+            selectedDetailPosition = pos
+        }
+    }
+
+    // MARK: - 3. Right Column (Goal + 2x3 KPI Grid + Allocation Donut)
+
+    private var rightColumnContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            goalCard
+            compactKPIGrid
+            allocationCard
+        }
+    }
+
+    // MARK: - Tarjeta de Objetivo (My Goal)
+
+    private var goalCard: some View {
+        let progress = PortfolioGoalEngine.computeProgress(
+            currentValue: resumen.valorActualTotal ?? resumen.capitalInvertidoTotal,
+            targetAmount: coordinator.portfolioGoalAmount
+        )
+        let customName = coordinator.portfolioGoalName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = customName.isEmpty ? l10n.t(.dashboardGoalDefaultTitle) : customName
+        let emerald = TRTheme.positive(colorScheme)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "target")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(emerald)
+
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer()
+
+                Button {
+                    showingGoalEditor = true
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(5)
+                        .background(Color.primary.opacity(0.06), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help(l10n.t(.dashboardGoalEditHelp))
+                .onHover { hovering in
+                    if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                }
+            }
+
+            if progress.isConfigured {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(l10n.pct(progress.progressPct))
+                        .font(.title2.bold())
+                        .foregroundStyle(emerald)
+                        .monospacedDigit()
+
+                    Spacer()
+
+                    if progress.isReached {
+                        TRBadgePill(text: l10n.t(.dashboardGoalReached), color: emerald)
+                    } else {
+                        Text(l10n.t(.dashboardGoalRemainingFmt, l10n.eur(progress.remainingEur, privacy: privacy)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+
+                GeometryReader { geo in
+                    let fillWidth = max(progress.clampedRatio > 0 ? 6 : 0, geo.size.width * progress.clampedRatio)
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.primary.opacity(0.08))
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [emerald.opacity(0.85), emerald],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: min(geo.size.width, fillWidth))
+                    }
+                }
+                .frame(height: 8)
+
+                HStack {
+                    Text(l10n.eur(progress.currentValueEur, privacy: privacy))
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                    Spacer()
+                    Text(l10n.eur(progress.targetAmountEur, privacy: privacy))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            } else {
+                Capsule()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(height: 7)
+
+                HStack(spacing: 10) {
+                    Text(l10n.t(.dashboardGoalUnsetHint))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(l10n.t(.dashboardGoalConfigure)) {
+                        showingGoalEditor = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+        }
         .padding(16)
         .trCard(cornerRadius: 14, thin: true)
     }
 
-    private func currencyBarColor(for currency: String) -> Color {
+    // MARK: - Grid compacto de KPIs (2x3)
+
+    private var compactKPIGrid: some View {
+        let columns = [
+            GridItem(.flexible(), spacing: 10),
+            GridItem(.flexible(), spacing: 10)
+        ]
+
+        return LazyVGrid(columns: columns, spacing: 10) {
+            // 1. Coste (Invertido)
+            let buyWord = resumen.numeroCompras == 1 ? l10n.t(.overviewBuySingular) : l10n.t(.overviewBuyPlural)
+            miniKPITile(
+                title: l10n.t(.dashboardKPICost),
+                value: l10n.eur(resumen.capitalInvertidoTotal, privacy: privacy),
+                valueColor: .primary,
+                subtitle: l10n.t(.overviewAssetsCountFmt, resumen.numeroCompras, buyWord, resumen.posiciones.count)
+            )
+
+            // 2. Ganancia / Pérdida
+            let pnlEur = resumen.rentabilidadNoRealizadaEur
+            let pnlColor: Color = {
+                guard let v = pnlEur else { return .secondary }
+                return v >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
+            }()
+            miniKPITile(
+                title: l10n.t(.dashboardKPIGainLoss),
+                value: pnlEur.map { l10n.signedEur($0, privacy: privacy) } ?? "—",
+                valueColor: pnlColor,
+                subtitle: resumen.rentabilidadNoRealizadaPct.map { l10n.pct($0, signed: true) } ?? "—",
+                subtitleColor: pnlColor
+            )
+
+            // 3. XIRR (TIR)
+            let xirr = resumen.xirr
+            let xirrVal: String = {
+                if let r = xirr.ratePct, r.isFinite { return l10n.pct(r, signed: true) }
+                return "—"
+            }()
+            let xirrColor: Color = {
+                guard let r = xirr.ratePct, r.isFinite else { return .secondary }
+                return r >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
+            }()
+            let xirrHelp = (xirr.ratePct != nil)
+                ? l10n.t(.overviewXIRRHelpFmt, xirr.spanDays)
+                : l10n.t(.overviewXIRRShortHelp)
+            miniKPITile(
+                title: l10n.t(.dashboardKPIXIRR),
+                value: xirrVal,
+                valueColor: xirrColor,
+                subtitle: xirr.ratePct != nil ? l10n.t(.simulatorPerYearSuffix).replacingOccurrences(of: "/", with: "") : l10n.t(.overviewXIRRShortBadge),
+                helpText: xirrHelp
+            )
+
+            // 4. TWR
+            let twr = resumen.twr
+            let twrVal: String = {
+                if let c = twr.cumulativePct, c.isFinite { return l10n.pct(c, signed: true) }
+                return "—"
+            }()
+            let twrColor: Color = {
+                guard let c = twr.cumulativePct, c.isFinite else { return .secondary }
+                return c >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
+            }()
+            let twrAnnDetail: String = {
+                if let ann = twr.annualizedPct, ann.isFinite {
+                    return l10n.t(.overviewTWRAnnualizedFmt, l10n.pct(ann, signed: true))
+                }
+                return ""
+            }()
+            miniKPITile(
+                title: l10n.t(.dashboardKPITWR),
+                value: twrVal,
+                valueColor: twrColor,
+                subtitle: twr.annualizedPct.map { "\(l10n.pct($0, signed: true))\(l10n.t(.simulatorPerYearSuffix))" } ?? "—",
+                helpText: l10n.t(.overviewTWRHelpFmt, twrAnnDetail)
+            )
+
+            // 5. Drawdown máx.
+            let dd = resumen.drawdown
+            let ddVal: String = (dd.hasData && dd.maxDrawdownPct != nil)
+                ? l10n.pct(dd.maxDrawdownPct!)
+                : "—"
+            let ddCur = dd.currentDrawdownPct ?? 0
+            let ddStatus = dd.hasData
+                ? (dd.isAtAllTimeHigh ? l10n.t(.overviewDDAtATH) : l10n.t(.overviewDDCurrentFmt, l10n.pct(ddCur)))
+                : "—"
+            let ddColor: Color = {
+                guard dd.hasData else { return .secondary }
+                return dd.isAtAllTimeHigh
+                    ? TRTheme.positive(colorScheme)
+                    : (abs(ddCur) >= 10.0 ? TRTheme.negative(colorScheme) : .orange)
+            }()
+            let ddHelp: String = {
+                guard dd.hasData, let maxDD = dd.maxDrawdownPct else { return "" }
+                let rangeInfo = (dd.peakDateISO != nil && dd.troughDateISO != nil)
+                    ? l10n.t(.overviewDDPeakTroughFmt, l10n.date(dd.peakDateISO), l10n.date(dd.troughDateISO))
+                    : ""
+                let recoveryInfo = dd.isAtAllTimeHigh
+                    ? l10n.t(.overviewDDAtATHNote)
+                    : l10n.t(.overviewDDFromATHNoteFmt, l10n.pct(ddCur))
+                return l10n.t(.overviewDDHelpFmt, l10n.pct(maxDD), rangeInfo, recoveryInfo)
+            }()
+            miniKPITile(
+                title: l10n.t(.dashboardKPIDrawdown),
+                value: ddVal,
+                valueColor: ddColor,
+                subtitle: ddStatus,
+                helpText: ddHelp
+            )
+
+            // 6. Dividendos YTD
+            miniKPITile(
+                title: l10n.t(.dashboardKPIDividendsYTD),
+                value: l10n.eur(resumen.dividendosYTD, privacy: privacy),
+                valueColor: resumen.dividendosYTD > 0 ? TRTheme.positive(colorScheme) : .primary,
+                subtitle: l10n.t(.dashboardKPIDividendsAllFmt, l10n.eur(resumen.dividendosTotales, privacy: privacy))
+            )
+        }
+    }
+
+    private func miniKPITile(
+        title: String,
+        value: String,
+        valueColor: Color,
+        subtitle: String,
+        subtitleColor: Color = .secondary,
+        helpText: String = ""
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Text(value)
+                .font(.headline.bold())
+                .foregroundStyle(valueColor)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+            Text(subtitle)
+                .font(.caption2)
+                .foregroundStyle(subtitleColor)
+                .monospacedDigit()
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .trCard(cornerRadius: 12, thin: true)
+        .help(helpText)
+    }
+
+    // MARK: - Tarjeta de Asignación (Allocation Donut nativo con SectorMark)
+
+    private var allocationCard: some View {
+        let exposure = coordinator.calcularExposicion(resumen: resumen, lang: l10n.resolved)
+        let slices = allocationTab == .type ? exposure.byAssetType : exposure.byCurrency
+        let colorFor: (String) -> Color = allocationTab == .type ? assetTypeColor(for:) : currencyColor(for:)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Text(l10n.t(.dashboardAllocationTitle))
+                    .font(.subheadline.weight(.semibold))
+
+                Spacer()
+
+                HStack(spacing: 2) {
+                    ForEach(AllocationTab.allCases) { tab in
+                        let active = allocationTab == tab
+                        Button {
+                            allocationTab = tab
+                        } label: {
+                            Text(tab.title(lang: l10n.resolved))
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(active ? Color.primary : Color.clear, in: Capsule())
+                                .foregroundStyle(active ? Color(nsColor: .windowBackgroundColor) : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(2)
+                .background(Color.primary.opacity(0.06), in: Capsule())
+            }
+
+            if slices.isEmpty {
+                Text(l10n.t(.dashboardAllocationEmpty))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 32)
+            } else {
+                ZStack {
+                    Chart(slices) { slice in
+                        SectorMark(
+                            angle: .value("Amount", max(0.01, slice.amountEur)),
+                            innerRadius: .ratio(0.65),
+                            angularInset: 1.5
+                        )
+                        .cornerRadius(4)
+                        .foregroundStyle(colorFor(slice.id).opacity(colorScheme == .dark ? 0.9 : 0.86))
+                    }
+                    .chartLegend(.hidden)
+                    .frame(height: 175)
+
+                    VStack(spacing: 2) {
+                        Text(l10n.t(.overviewTotalWealth))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text(resumen.valorActualTotal.map { l10n.eur($0, privacy: privacy) } ?? l10n.eur(exposure.totalValueEur, privacy: privacy))
+                            .font(.subheadline.bold())
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: 110)
+                    .allowsHitTesting(false)
+                }
+
+                VStack(spacing: 7) {
+                    ForEach(slices) { slice in
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(colorFor(slice.id))
+                                .frame(width: 8, height: 8)
+
+                            Text(slice.label)
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+
+                            Text("(\(slice.assetCount))")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+
+                            Spacer()
+
+                            Text(l10n.eur(slice.amountEur, privacy: privacy))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+
+                            Text(l10n.pct(slice.percentage))
+                                .font(.caption.weight(.bold))
+                                .monospacedDigit()
+                                .frame(width: 50, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+
+            Divider().opacity(TRTheme.subtleDividerOpacity)
+
+            HStack {
+                Spacer()
+                Button {
+                    coordinator.openPositionsMap()
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(l10n.t(.dashboardAllocationShowMore))
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                }
+            }
+        }
+        .padding(16)
+        .trCard(cornerRadius: 14, thin: true)
+    }
+
+    private func currencyColor(for currency: String) -> Color {
         switch currency.uppercased() {
         case "EUR": return TRTheme.positive(colorScheme)
         case "USD": return .blue
@@ -693,7 +1267,7 @@ struct OverviewView: View {
         }
     }
 
-    private func assetTypeBarColor(for typeRaw: String) -> Color {
+    private func assetTypeColor(for typeRaw: String) -> Color {
         switch typeRaw {
         case TipoActivoExposicion.etf.rawValue: return TRTheme.positive(colorScheme)
         case TipoActivoExposicion.acciones.rawValue: return .blue
@@ -703,19 +1277,7 @@ struct OverviewView: View {
         }
     }
 
-    private func kpiCard(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.title3.bold())
-                .monospacedDigit()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .trCard(cornerRadius: 12, thin: true)
-    }
+    // MARK: - Empty State
 
     private var emptyPortfolioCard: some View {
         VStack(spacing: 14) {
@@ -736,5 +1298,93 @@ struct OverviewView: View {
         .frame(maxWidth: .infinity)
         .padding(44)
         .trCard(cornerRadius: 16)
+    }
+}
+
+// MARK: - Hoja de Edición Rápida de Objetivo
+
+private struct PortfolioGoalEditorSheet: View {
+    @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
+    @Environment(\.dismiss) private var dismiss
+
+    @ViewState private var nameText: String = ""
+    @ViewState private var amountText: String = ""
+    @ViewState private var initialized: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(l10n.t(.dashboardGoalSheetTitle))
+                .font(.title3.bold())
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(l10n.t(.settingsGoalNameLabel))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(l10n.t(.settingsGoalNamePlaceholder), text: $nameText)
+                    .textFieldStyle(.roundedBorder)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(l10n.t(.settingsGoalAmountLabel))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    TextField("10000", text: $amountText)
+                        .textFieldStyle(.roundedBorder)
+                        .monospacedDigit()
+                    Text("€")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Text(l10n.t(.settingsGoalHint))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack {
+                if coordinator.portfolioGoalAmount > 0 {
+                    Button(l10n.t(.dashboardGoalClear), role: .destructive) {
+                        coordinator.portfolioGoalAmount = 0
+                        coordinator.portfolioGoalName = ""
+                        dismiss()
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                Spacer()
+
+                Button(l10n.t(.commonCancel)) {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+
+                Button(l10n.t(.commonSave)) {
+                    coordinator.portfolioGoalName = nameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let trimmed = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed.isEmpty {
+                        coordinator.portfolioGoalAmount = 0
+                    } else {
+                        let parsed = CSVImporter.parseNumber(trimmed)
+                        coordinator.portfolioGoalAmount = (parsed.isFinite && parsed > 0) ? parsed : 0
+                    }
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(22)
+        .frame(width: 390)
+        .onAppear {
+            if !initialized {
+                initialized = true
+                nameText = coordinator.portfolioGoalName
+                amountText = coordinator.portfolioGoalAmount > 0
+                    ? String(format: "%.0f", coordinator.portfolioGoalAmount)
+                    : ""
+            }
+        }
     }
 }

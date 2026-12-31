@@ -68,6 +68,13 @@ struct PositionsView: View {
         }
     }
 
+    private func applyPreferredDisplayModeIfNeeded() {
+        guard let raw = coordinator.preferredPositionsDisplayMode,
+              let mode = PositionsDisplayMode(rawValue: raw) else { return }
+        displayMode = mode
+        coordinator.preferredPositionsDisplayMode = nil
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if resumen.posiciones.isEmpty {
@@ -179,6 +186,12 @@ struct PositionsView: View {
             }
         }
         .navigationTitle(l10n.t(.navPosicionesFmt, resumen.posiciones.count))
+        .onAppear {
+            applyPreferredDisplayModeIfNeeded()
+        }
+        .onChange(of: coordinator.preferredPositionsDisplayMode) { _, _ in
+            applyPreferredDisplayModeIfNeeded()
+        }
         .onChange(of: coordinator.focusPositionsSearchTrigger) { _, _ in
             isSearchFocused = true
         }

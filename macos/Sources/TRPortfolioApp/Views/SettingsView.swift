@@ -16,6 +16,8 @@ struct SettingsView: View {
     @ViewState private var alertCondition: CondicionAlertaPrecio = .porDebajo
     @ViewState private var alertPriceText: String = ""
     @ViewState private var alertFormError: String?
+    @ViewState private var goalAmountText: String = ""
+    @ViewState private var goalInitialized: Bool = false
 
     var body: some View {
         TabView {
@@ -34,7 +36,15 @@ struct SettingsView: View {
                     Label(l10n.t(.settingsTabSync), systemImage: "icloud")
                 }
         }
-        .frame(width: 590, height: 520)
+        .frame(width: 600, height: 560)
+        .onAppear {
+            if !goalInitialized {
+                goalInitialized = true
+                goalAmountText = coordinator.portfolioGoalAmount > 0
+                    ? String(format: "%.0f", coordinator.portfolioGoalAmount)
+                    : ""
+            }
+        }
         .fileImporter(
             isPresented: $showingFolderImporter,
             allowedContentTypes: [.folder],
@@ -95,6 +105,19 @@ struct SettingsView: View {
                         .font(.headline)
 
                     VStack(alignment: .leading, spacing: 10) {
+                        Toggle(isOn: $bindableCoordinator.showMarketTicker) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(l10n.t(.settingsShowMarketTickerTitle))
+                                    .font(.body.weight(.medium))
+                                Text(l10n.t(.settingsShowMarketTickerSub))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+
+                        Divider().opacity(TRTheme.subtleDividerOpacity)
+
                         Toggle(isOn: $bindableCoordinator.showMenuBarExtra) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(l10n.t(.settingsShowMenuBarTitle))
@@ -118,6 +141,55 @@ struct SettingsView: View {
                             }
                         }
                         .toggleStyle(.switch)
+                    }
+                    .padding(14)
+                    .trCard(cornerRadius: 12, thin: true)
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(l10n.t(.settingsGoalSection), systemImage: "target")
+                        .font(.headline)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(l10n.t(.settingsGoalNameLabel))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                TextField(l10n.t(.settingsGoalNamePlaceholder), text: $bindableCoordinator.portfolioGoalName)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(l10n.t(.settingsGoalAmountLabel))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                HStack(spacing: 6) {
+                                    TextField("10000", text: $goalAmountText)
+                                        .textFieldStyle(.roundedBorder)
+                                        .monospacedDigit()
+                                        .frame(width: 130)
+                                        .onChange(of: goalAmountText) { _, newValue in
+                                            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                                            if trimmed.isEmpty {
+                                                coordinator.portfolioGoalAmount = 0
+                                            } else {
+                                                let parsed = CSVImporter.parseNumber(trimmed)
+                                                if parsed.isFinite && parsed >= 0 {
+                                                    coordinator.portfolioGoalAmount = parsed
+                                                }
+                                            }
+                                        }
+                                    Text("€")
+                                        .font(.body.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+
+                        Text(l10n.t(.settingsGoalHint))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     .padding(14)
                     .trCard(cornerRadius: 12, thin: true)

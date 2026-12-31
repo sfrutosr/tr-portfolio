@@ -177,4 +177,70 @@ struct Phase5V120Tests {
         #expect(csv.contains("Dividendos,1,25.00,3.75,21.25"))
         #expect(csv.contains("Intereses de liquidez,1,12.50,2.38,10.12"))
     }
+
+    // MARK: - Resolución EUR de ISINs y prevención de doble conteo en splits / traspasos internos
+
+    @Test("CNE100000296 prioriza candidatos europeos BY6.DE y BY6.F frente a 1211.HK")
+    func preferredEuropeanCandidatesForBYD() {
+        let candidates = YahooFinanceService.preferredEuropeanCandidates(for: "CNE100000296")
+        #expect(candidates == ["BY6.DE", "BY6.F"])
+
+        let goldCandidates = YahooFinanceService.preferredEuropeanCandidates(for: "IE00B4ND3602")
+        #expect(goldCandidates.first == "PPFB.DE")
+    }
+
+    @Test("Evita doble conteo de split 3:1 cuando el CSV incluye entregas sin coste y neutraliza traspasos compensatorios del mismo día")
+    func splitDoubleCountAndCustodyMigrationPrevention() {
+        // Escenario sintético equivalente al caso real:
+        // 1. Compras previas al split: 1,00 acción por 40 €
+        // 2. Migración interna de custodia el día previo (TRANSFER_OUT + TRANSFER_IN idénticos con amount=0)
+        // 3. Split 3:1 efectivo el 2025-06-10 (Yahoo) -> 1,00 pasa a 3,00 acciones (+2,00 acciones bonus)
+        // 4. Compra posterior al split: 2,00 acciones por 26 €
+        // 5. Entrega física del bonus 3:1 en el CSV 49 días después (0,80 + 1,20 + rebook 0,80 OUT/IN, amount=0, price=0)
+        // 6. Transferencia externa real de cripto (amount=0, price>0) -> debe mantenerse intacta
+        let txs = [
+            TxSnapshot(fechaISO: "2025-01-15", fecha: date("2025-01-15"), tipo: .buy, claseActivo: "STOCK", simbolo: "TESTSPLIT001", nombre: "Acción Split", shares: 1.0, price: 40.0, amount: 40.0, fee: 0),
+            TxSnapshot(fechaISO: "2025-06-09", fecha: date("2025-06-09"), tipo: .transferOut, claseActivo: "STOCK", simbolo: "TESTSPLIT001", nombre: "Acción Split", shares: 1.0, price: 41.0, amount: 0, fee: 0),
+            TxSnapshot(fechaISO: "2025-06-09", fecha: date("2025-06-09"), tipo: .transferIn, claseActivo: "STOCK", simbolo: "TESTSPLIT001", nombre: "Acción Split", shares: 1.0, price: 41.0, amount: 0, fee: 0),
+            TxSnapshot(fechaISO: "2025-06-16", fecha: date("2025-06-16"), tipo: .buy, claseActivo: "STOCK", simbolo: "TESTSPLIT001", nombre: "Acción Split", shares: 2.0, price: 13.0, amount: 26.0, fee: 0),
+            TxSnapshot(fechaISO: "2025-07-29", fecha: date("2025-07-29"), tipo: .transferIn, claseActivo: "STOCK", simbolo: "TESTSPLIT001", nombre: "Acción Split", shares: 0.8, price: 0, amount: 0, fee: 0),
+            TxSnapshot(fechaISO: "2025-07-29", fecha: date("2025-07-29"), tipo: .transferIn, claseActivo: "STOCK", simbolo: "TESTSPLIT001", nombre: "Acción Split", shares: 1.2, price: 0, amount: 0, fee: 0),
+            TxSnapshot(fechaISO: "2025-07-29", fecha: date("2025-07-29"), tipo: .transferOut, claseActivo: "STOCK", simbolo: "TESTSPLIT001", nombre: "Acción Split", shares: 0.8, price: 0, amount: 0, fee: 0),
+            TxSnapshot(fechaISO: "2025-07-29", fecha: date("2025-07-29"), tipo: .transferIn, claseActivo: "STOCK", simbolo: "TESTSPLIT001", nombre: "Acción Split", shares: 0.8, price: 0, amount: 0, fee: 0),
+            // Transferencia externa cripto real (debe conservarse intacta)
+            TxSnapshot(fechaISO: "2026-08-12", fecha: date("2026-08-12"), tipo: .transferIn, claseActivo: "CRYPTO", simbolo: "BTC", nombre: "Bitcoin", shares: 0.01, price: 50000.0, amount: 0, fee: 0)
+        ]
+
+        let mapeos: [String: PortfolioEngine.MapeoValoracion] = [
+            "TESTSPLIT001": PortfolioEngine.MapeoValoracion(
+                ticker: "TST.F",
+                precio: 10.0,
+                fechaCierre: "2026-12-30",
+                splits: [SplitEvento(fecha: "2025-06-10", factor: 3.0, origen: "auto")]
+            ),
+            "BTC": PortfolioEngine.MapeoValoracion(
+                ticker: "BTC-EUR",
+                precio: 50000.0,
+                fechaCierre: "2026-12-30"
+            )
+        ]
+
+        let resumen = PortfolioEngine.calcularResumen(transacciones: txs, mapeosPorSimbolo: mapeos)
+        let stock = resumen.posiciones.first { $0.simbolo == "TESTSPLIT001" }
+        let btc = resumen.posiciones.first { $0.simbolo == "BTC" }
+
+        #expect(stock != nil)
+        // 1,00 * 3 + 2,00 = 5,00 acciones exactas (sin sumar de nuevo las 2,00 bonus)
+        #expect(abs((stock?.participaciones ?? 0) - 5.0) < 1e-6)
+        // Coste invertido intacto: 40 + 26 = 66 € (sin pérdida de coste por TRANSFER_OUT ni inflación por migración)
+        #expect(abs((stock?.capitalInvertido ?? 0) - 66.0) < 1e-6)
+        #expect(abs((stock?.precioMedioCompra ?? 0) - 13.2) < 1e-6)
+        #expect(stock?.tieneTransferenciaSinImporte == false)
+
+        // BTC conserva intacta su transferencia externa real
+        #expect(btc != nil)
+        #expect(abs((btc?.participaciones ?? 0) - 0.01) < 1e-8)
+        #expect(abs((btc?.capitalInvertido ?? 0) - 500.0) < 1e-6)
+        #expect(btc?.tieneTransferenciaSinImporte == true)
+    }
 }

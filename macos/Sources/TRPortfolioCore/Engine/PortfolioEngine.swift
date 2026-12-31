@@ -227,6 +227,111 @@ public enum PortfolioEngine {
         }
     }
 
+    /// Normaliza las transacciones antes de cualquier cálculo financiero (posiciones, FIFO, XIRR, TWR, series temporales):
+    /// 1. Neutraliza pares compensatorios `TRANSFER_OUT` + `TRANSFER_IN` del mismo activo en la misma fecha con `amount == 0`
+    ///    y participaciones idénticas (ej. migraciones internas de custodia / cambio de IBAN en Trade Republic),
+    ///    evitando alterar fechas FIFO o costes históricos.
+    /// 2. Detecta y evita el doble conteo de acciones gratuitas de splits (`amount == 0 && price == 0`, tipo `TRANSFER_IN`)
+    ///    entregadas físicamente en el CSV dentro de la ventana de liquidación `[-14d, +90d]` de un split automático/manual
+    ///    cuando su suma coincide con `participacionesPrevias * (factor - 1)` (ej. bonus/capitalización 3:1 de BYD).
+    /// Las transferencias reales de activos externos (como BTC con `price > 0` o sin split equivalente) se conservan intactas.
+    public static func normalizeTransactionsForCalculation(
+        _ transacciones: [TxSnapshot],
+        splitsBySymbol: [String: [SplitEvento]]
+    ) -> [TxSnapshot] {
+        guard !transacciones.isEmpty else { return [] }
+
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.timeZone = TimeZone(identifier: "UTC")
+        df.dateFormat = "yyyy-MM-dd"
+
+        func daysBetween(_ isoA: String, _ isoB: String) -> Int? {
+            guard let dA = df.date(from: isoA), let dB = df.date(from: isoB) else { return nil }
+            return Int((dB.timeIntervalSince(dA) / 86_400.0).rounded())
+        }
+
+        // Paso 1: Emparejar y cancelar traspasos internos compensatorios en el mismo día (amount == 0, mismas shares)
+        var excludedIndices = Set<Int>()
+        var zeroAmountInByKey: [String: [Int]] = [:]
+        var zeroAmountOutByKey: [String: [Int]] = [:]
+
+        for (idx, tx) in transacciones.enumerated() where tx.amount <= eps && tx.shares > eps {
+            let key = "\(tx.simbolo)|\(tx.fechaISO)"
+            if tx.tipo == .transferIn {
+                zeroAmountInByKey[key, default: []].append(idx)
+            } else if tx.tipo == .transferOut {
+                zeroAmountOutByKey[key, default: []].append(idx)
+            }
+        }
+
+        for (key, outIndices) in zeroAmountOutByKey {
+            guard var inIndices = zeroAmountInByKey[key], !inIndices.isEmpty else { continue }
+            for outIdx in outIndices {
+                let outShares = transacciones[outIdx].shares
+                if let matchPos = inIndices.firstIndex(where: { abs(transacciones[$0].shares - outShares) <= 1e-6 }) {
+                    let inIdx = inIndices.remove(at: matchPos)
+                    excludedIndices.insert(outIdx)
+                    excludedIndices.insert(inIdx)
+                }
+            }
+        }
+
+        // Paso 2: Evitar doble conteo de splits ya entregados como TRANSFER_IN de coste cero (amount == 0 && price == 0)
+        for (sym, rawSplits) in splitsBySymbol {
+            let validSplits = rawSplits
+                .filter { $0.factor.isFinite && $0.factor > 1.0 + 1e-6 }
+                .sorted { $0.fecha < $1.fecha }
+            guard !validSplits.isEmpty else { continue }
+
+            for split in validSplits {
+                // Participaciones acumuladas estrictamente antes de la fecha del split
+                // (ya ajustadas por posibles splits anteriores al actual, pero sin aplicar este split todavía)
+                let earlierSplits = validSplits.filter { $0.fecha < split.fecha }
+                var preSplitShares = 0.0
+                for (idx, tx) in transacciones.enumerated() where !excludedIndices.contains(idx) && tx.simbolo == sym {
+                    guard tx.tipo.afectaParticipaciones, tx.fechaISO < split.fecha else { continue }
+                    let priorFactor = splitFactorAplicable(
+                        fechaOperacionISO: tx.fechaISO,
+                        tipo: tx.tipo,
+                        splits: earlierSplits
+                    )
+                    let adj = tx.shares * priorFactor
+                    if tx.tipo.esEntradaParticipaciones {
+                        preSplitShares += adj
+                    } else {
+                        preSplitShares = max(0, preSplitShares - adj)
+                    }
+                }
+
+                guard preSplitShares > eps else { continue }
+                let expectedBonusShares = preSplitShares * (split.factor - 1.0)
+
+                // Buscar entregas físicas sin coste (amount == 0 && price == 0) dentro de [-14d, +90d] del split
+                var candidateIndices: [Int] = []
+                var deliveredBonusShares = 0.0
+                for (idx, tx) in transacciones.enumerated() where !excludedIndices.contains(idx) && tx.simbolo == sym {
+                    guard tx.tipo == .transferIn, tx.amount <= eps, tx.price <= eps, tx.shares > eps else { continue }
+                    guard let deltaDays = daysBetween(split.fecha, tx.fechaISO),
+                          deltaDays >= -14 && deltaDays <= 90 else { continue }
+                    candidateIndices.append(idx)
+                    deliveredBonusShares += tx.shares
+                }
+
+                guard !candidateIndices.isEmpty else { continue }
+                let tolerance = max(1e-4, expectedBonusShares * 0.02)
+                if abs(deliveredBonusShares - expectedBonusShares) <= tolerance {
+                    for idx in candidateIndices {
+                        excludedIndices.insert(idx)
+                    }
+                }
+            }
+        }
+
+        if excludedIndices.isEmpty { return transacciones }
+        return transacciones.enumerated().compactMap { excludedIndices.contains($0.offset) ? nil : $0.element }
+    }
+
     /// Calcula las posiciones agregadas abiertas y KPIs principales de un perfil.
     public static func calcularResumen(
         transacciones: [TxSnapshot],
@@ -234,6 +339,8 @@ public enum PortfolioEngine {
         ajustesPorSimbolo: [String: (modo: ModoAjusteCoste, importeEur: Double)] = [:],
         incluirPerksComoInvertido: Bool = false
     ) -> ResumenCartera {
+        let splitsBySymbol = mapeosPorSimbolo.mapValues(\.splits)
+        let normalizedTxs = normalizeTransactionsForCalculation(transacciones, splitsBySymbol: splitsBySymbol)
         struct Lote {
             var shares: Double
             var cost: Double
@@ -250,7 +357,7 @@ public enum PortfolioEngine {
             var costBasis: Double { lotes.reduce(0) { $0 + $1.cost } }
         }
 
-        let sorted = transacciones.sorted { lhs, rhs in
+        let sorted = normalizedTxs.sorted { lhs, rhs in
             if lhs.fechaISO != rhs.fechaISO { return lhs.fechaISO < rhs.fechaISO }
             if lhs.tipo.esEntradaParticipaciones != rhs.tipo.esEntradaParticipaciones {
                 return lhs.tipo.esEntradaParticipaciones
@@ -461,7 +568,7 @@ public enum PortfolioEngine {
             dividendosTotales: dividendosTotales,
             interesesTotales: interesesTotales,
             activosConPrecio: activosConPrecio,
-            totalOperaciones: transacciones.count,
+            totalOperaciones: normalizedTxs.count,
             numeroCompras: numeroCompras,
             xirr: xirr,
             twr: twr

@@ -106,6 +106,27 @@ public actor YahooFinanceService {
         "AAVE", "SHIB", "PEPE", "SUI", "TON", "BCH", "ETC", "TRX"
     ]
 
+    /// Mapa de respaldo para ISINs habituales en Trade Republic donde `/v1/finance/search?q=<ISIN>`
+    /// solo devuelve la plaza primaria extranjera (ej. `1211.HK` en HKD o `PHYMF` OTC) en lugar de la
+    /// cotización europea en EUR de Xetra (`.DE`) o Fráncfort (`.F`).
+    public static let preferredEuropeanTickersByISIN: [String: [String]] = [
+        "CNE100000296": ["BY6.DE", "BY6.F"],      // BYD Co. Ltd. (Trade Republic: BY6)
+        "IE00B4ND3602": ["PPFB.DE", "PPFB.F"],    // iShares Physical Gold ETC
+        "IE00B5BMR087": ["SXR8.DE", "CSSPX.MI"],  // iShares Core S&P 500 UCITS ETF
+        "IE00B4L5Y983": ["EUNL.DE", "IWDA.AS"],   // iShares Core MSCI World UCITS ETF
+        "IE00BK5BQT80": ["VWCE.DE"],              // Vanguard FTSE All-World Acc
+        "IE00BK5BR733": ["VFEA.DE"],              // Vanguard FTSE Emerging Markets Acc
+        "IE00B3RBWM25": ["VGWL.DE", "VWRL.AS"],   // Vanguard FTSE All-World Dist
+        "IE00B53SZB19": ["SXRV.DE", "CNDX.AS"],   // iShares Nasdaq 100 UCITS ETF
+        "IE00B4L5YC18": ["IS3N.DE", "EMIM.AS"]    // iShares Core MSCI EM IMI UCITS ETF
+    ]
+
+    /// Devuelve la lista ordenada de tickers europeos preferidos (`.DE` antes que `.F`) para un ISIN si aplica.
+    public static func preferredEuropeanCandidates(for isin: String) -> [String] {
+        let key = isin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return preferredEuropeanTickersByISIN[key] ?? []
+    }
+
     private let session: URLSession
     private var fxCache: [String: FXRateSeries] = [:]
 
@@ -443,12 +464,28 @@ public actor YahooFinanceService {
             }
         }
 
-        // 2. Búsqueda por ISIN o símbolo en /v1/finance/search
+        // 2. Priorizar cotización europea en EUR (.DE Xetra / .F Fráncfort) para ISINs conocidos
+        // donde la búsqueda por ISIN en Yahoo solo indexa la plaza extranjera (ej. CNE100000296 -> 1211.HK)
+        let preferredCandidates = Self.preferredEuropeanCandidates(for: clean)
+        for candidate in preferredCandidates {
+            if let meta = try? await probeChartMeta(for: candidate) {
+                let resolvedCurr = Self.normalizeCurrencyUnit(meta.currency).baseCurrency
+                return ResolvedTicker(
+                    simboloOriginal: clean,
+                    tickerYahoo: candidate,
+                    bolsa: meta.exchangeName ?? (candidate.hasSuffix(".DE") ? "XETRA" : "FRA"),
+                    divisa: resolvedCurr,
+                    nombre: fallbackName ?? meta.shortName ?? candidate
+                )
+            }
+        }
+
+        // 3. Búsqueda por ISIN o símbolo en /v1/finance/search (con preferencia regional DE)
         guard let encoded = clean.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
             throw YahooFinanceError.tickerNoEncontrado(clean)
         }
 
-        let data = try await performGET(pathAndQuery: "/v1/finance/search?q=\(encoded)&quotesCount=20&newsCount=0")
+        let data = try await performGET(pathAndQuery: "/v1/finance/search?q=\(encoded)&quotesCount=20&newsCount=0&region=DE&lang=de-DE")
         let decoded = try JSONDecoder().decode(YahooSearchResponse.self, from: data)
         guard let best = Self.selectBestQuote(from: decoded.quotes ?? []) else {
             throw YahooFinanceError.tickerNoEncontrado(clean)

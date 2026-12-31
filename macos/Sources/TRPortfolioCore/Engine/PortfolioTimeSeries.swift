@@ -165,6 +165,8 @@ public enum PortfolioTimeSeriesEngine {
         )
 
         let mapeoDict = Dictionary(uniqueKeysWithValues: mapeos.map { ($0.simbolo.uppercased(), $0) })
+        let splitsBySym = mapeoDict.mapValues(\.splits)
+        let normalizedTxs = PortfolioEngine.normalizeTransactionsForCalculation(transacciones, splitsBySymbol: splitsBySym)
 
         struct Event {
             let isoDate: String
@@ -179,7 +181,7 @@ public enum PortfolioTimeSeriesEngine {
         // Precalcular transferencias con amount == 0
         var emptyTransferShares: [String: Double] = [:]
         var allSymbols = Set<String>()
-        for tx in transacciones where tx.tipo.afectaParticipaciones && tx.shares > eps {
+        for tx in normalizedTxs where tx.tipo.afectaParticipaciones && tx.shares > eps {
             allSymbols.insert(tx.simbolo)
             if (tx.tipo == .buy || tx.tipo == .transferIn) && tx.amount == 0 {
                 let splits = mapeoDict[tx.simbolo]?.splits ?? []
@@ -189,7 +191,7 @@ public enum PortfolioTimeSeriesEngine {
         }
 
         var events: [Event] = []
-        for tx in transacciones where tx.tipo.afectaParticipaciones && tx.shares > eps {
+        for tx in normalizedTxs where tx.tipo.afectaParticipaciones && tx.shares > eps {
             let sym = tx.simbolo
             let splits = mapeoDict[sym]?.splits ?? []
             let factor = PortfolioEngine.splitFactorAplicable(fechaOperacionISO: tx.fechaISO, tipo: tx.tipo, splits: splits)

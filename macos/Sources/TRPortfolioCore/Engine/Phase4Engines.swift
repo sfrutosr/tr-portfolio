@@ -309,7 +309,11 @@ public enum AssetDetailEngine {
         splits: [SplitEvento]
     ) -> [AssetMovementRow] {
         let target = simbolo.uppercased()
-        let matching = transacciones
+        let normalized = PortfolioEngine.normalizeTransactionsForCalculation(
+            transacciones,
+            splitsBySymbol: [target: splits]
+        )
+        let matching = normalized
             .filter { $0.simbolo == target }
             .sorted { a, b in
                 if a.fechaISO != b.fechaISO { return a.fechaISO > b.fechaISO }

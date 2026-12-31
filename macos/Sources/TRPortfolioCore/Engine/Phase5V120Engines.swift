@@ -73,7 +73,11 @@ public enum TWRCalculator {
         ajustesPorSimbolo: [String: (modo: ModoAjusteCoste, importeEur: Double)] = [:],
         incluirPerksComoInvertido: Bool = false
     ) -> TWRResult {
-        let relevant = transacciones
+        let normalized = PortfolioEngine.normalizeTransactionsForCalculation(
+            transacciones,
+            splitsBySymbol: mapeosPorSimbolo.mapValues(\.splits)
+        )
+        let relevant = normalized
             .filter { $0.tipo.afectaParticipaciones || $0.tipo == .dividend }
             .sorted { lhs, rhs in
                 if lhs.fechaISO != rhs.fechaISO { return lhs.fechaISO < rhs.fechaISO }

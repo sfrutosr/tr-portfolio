@@ -63,7 +63,12 @@ public enum FiscalReportEngine {
             var buyFee: Double
         }
 
-        let sorted = transacciones.sorted { lhs, rhs in
+        let normalizedTxs = PortfolioEngine.normalizeTransactionsForCalculation(
+            transacciones,
+            splitsBySymbol: mapeosPorSimbolo.mapValues(\.splits)
+        )
+
+        let sorted = normalizedTxs.sorted { lhs, rhs in
             if lhs.fechaISO != rhs.fechaISO { return lhs.fechaISO < rhs.fechaISO }
             if lhs.tipo.esEntradaParticipaciones != rhs.tipo.esEntradaParticipaciones {
                 return lhs.tipo.esEntradaParticipaciones

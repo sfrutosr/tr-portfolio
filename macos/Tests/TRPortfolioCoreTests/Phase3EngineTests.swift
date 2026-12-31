@@ -133,4 +133,54 @@ struct Phase3EngineTests {
         #expect(y2024?.total == 36.0)
         #expect(y2024?.avgMonthly == 3.0) // 36 / 12
     }
+
+    @Test("Ordenación de posiciones soporta todas las columnas, inversión asc/desc y deja nils al final")
+    func positionsSortingAllColumns() {
+        func makePos(_ sym: String, _ name: String, sh: Double, price: Double?, inv: Double, mv: Double?, pnl: Double?) -> PosicionAgregada {
+            PosicionAgregada(
+                simbolo: sym, nombre: name, tickerYahoo: sym, claseActivo: "STOCK",
+                participaciones: sh, precioMedioCompra: inv / max(sh, 1), capitalInvertido: inv, comisiones: 0,
+                precioActual: price, fechaCierre: nil, divisaOriginal: "EUR", tasaCambioAplicada: nil,
+                valorActual: mv, rentabilidadEur: pnl, rentabilidadPct: nil, pesoCarteraPct: 0,
+                factorSplitCombinado: 1, costeAjustadoManual: false, costeOriginalSinAjuste: inv, tieneTransferenciaSinImporte: false
+            )
+        }
+
+        let items = [
+            makePos("B", "Microsoft", sh: 5, price: 400, inv: 1800, mv: 2000, pnl: 200),
+            makePos("A", "Apple", sh: 10, price: 200, inv: 1500, mv: 2500, pnl: 1000),
+            makePos("C", "SinPrecio", sh: 2, price: nil, inv: 300, mv: nil, pnl: nil)
+        ]
+
+        // Activo A->Z y Z->A
+        #expect(PositionSortColumn.activo.defaultAscending == true)
+        #expect(PositionSortColumn.valorActual.defaultAscending == false)
+        let byNameAsc = PortfolioEngine.ordenarPosiciones(items, por: .activo, ascendente: true)
+        #expect(byNameAsc.map(\.nombre) == ["Apple", "Microsoft", "SinPrecio"])
+        let byNameDesc = PortfolioEngine.ordenarPosiciones(items, por: .activo, ascendente: false)
+        #expect(byNameDesc.map(\.nombre) == ["SinPrecio", "Microsoft", "Apple"])
+
+        // Valor actual descendente (por defecto) -> nil siempre al final
+        let byValDesc = PortfolioEngine.ordenarPosiciones(items, por: .valorActual, ascendente: false)
+        #expect(byValDesc.map(\.simbolo) == ["A", "B", "C"])
+        // Valor actual ascendente -> nil sigue al final
+        let byValAsc = PortfolioEngine.ordenarPosiciones(items, por: .valorActual, ascendente: true)
+        #expect(byValAsc.map(\.simbolo) == ["B", "A", "C"])
+
+        // Títulos descendente
+        let byShares = PortfolioEngine.ordenarPosiciones(items, por: .participaciones, ascendente: false)
+        #expect(byShares.map(\.simbolo) == ["A", "B", "C"])
+
+        // Precio actual descendente
+        let byPrice = PortfolioEngine.ordenarPosiciones(items, por: .precioActual, ascendente: false)
+        #expect(byPrice.map(\.simbolo) == ["B", "A", "C"])
+
+        // Capital invertido descendente
+        let byInv = PortfolioEngine.ordenarPosiciones(items, por: .capitalInvertido, ascendente: false)
+        #expect(byInv.map(\.simbolo) == ["B", "A", "C"])
+
+        // Rentabilidad descendente
+        let byPnL = PortfolioEngine.ordenarPosiciones(items, por: .rentabilidad, ascendente: false)
+        #expect(byPnL.map(\.simbolo) == ["A", "B", "C"])
+    }
 }

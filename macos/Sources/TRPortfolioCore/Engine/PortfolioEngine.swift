@@ -88,6 +88,79 @@ public struct PosicionAgregada: Identifiable, Sendable {
     }
 }
 
+/// Columnas ordenables en la vista de Posiciones agregadas.
+public enum PositionSortColumn: String, CaseIterable, Identifiable, Sendable {
+    case activo
+    case participaciones
+    case precioActual
+    case capitalInvertido
+    case valorActual
+    case rentabilidad
+
+    public var id: String { rawValue }
+
+    public var titulo: String {
+        switch self {
+        case .activo: return "Activo"
+        case .participaciones: return "Títulos / P. medio"
+        case .precioActual: return "Precio actual"
+        case .capitalInvertido: return "Invertido"
+        case .valorActual: return "Valor actual"
+        case .rentabilidad: return "Rentabilidad"
+        }
+    }
+
+    /// Dirección por defecto al seleccionar una columna nueva: ascendente para Activo, descendente para numéricas.
+    public var defaultAscending: Bool {
+        self == .activo
+    }
+}
+
+/// Ordena una lista de posiciones manteniendo siempre los valores `nil` al final.
+public extension PortfolioEngine {
+    static func ordenarPosiciones(
+        _ posiciones: [PosicionAgregada],
+        por columna: PositionSortColumn,
+        ascendente: Bool
+    ) -> [PosicionAgregada] {
+        func compareOptional(_ lhs: Double?, _ rhs: Double?) -> Bool {
+            switch (lhs, rhs) {
+            case (nil, nil): return false
+            case (nil, _): return false // nil siempre al final
+            case (_, nil): return true
+            case let (a?, b?):
+                return ascendente ? (a < b) : (a > b)
+            }
+        }
+
+        return posiciones.sorted { lhs, rhs in
+            switch columna {
+            case .activo:
+                let cmp = lhs.nombre.localizedCaseInsensitiveCompare(rhs.nombre)
+                if cmp == .orderedSame { return lhs.simbolo < rhs.simbolo }
+                return ascendente ? (cmp == .orderedAscending) : (cmp == .orderedDescending)
+            case .participaciones:
+                if lhs.participaciones == rhs.participaciones { return lhs.nombre < rhs.nombre }
+                return ascendente ? (lhs.participaciones < rhs.participaciones) : (lhs.participaciones > rhs.participaciones)
+            case .precioActual:
+                if lhs.precioActual == rhs.precioActual { return lhs.nombre < rhs.nombre }
+                return compareOptional(lhs.precioActual, rhs.precioActual)
+            case .capitalInvertido:
+                if lhs.capitalInvertido == rhs.capitalInvertido { return lhs.nombre < rhs.nombre }
+                return ascendente ? (lhs.capitalInvertido < rhs.capitalInvertido) : (lhs.capitalInvertido > rhs.capitalInvertido)
+            case .valorActual:
+                let a = lhs.valorActual
+                let b = rhs.valorActual
+                if a == b { return lhs.capitalInvertido > rhs.capitalInvertido }
+                return compareOptional(a, b)
+            case .rentabilidad:
+                if lhs.rentabilidadEur == rhs.rentabilidadEur { return lhs.nombre < rhs.nombre }
+                return compareOptional(lhs.rentabilidadEur, rhs.rentabilidadEur)
+            }
+        }
+    }
+}
+
 /// Resumen agregado de cartera para la vista principal.
 public struct ResumenCartera: Sendable {
     public let posiciones: [PosicionAgregada]

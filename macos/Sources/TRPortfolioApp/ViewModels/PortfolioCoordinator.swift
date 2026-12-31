@@ -57,22 +57,95 @@ final class PortfolioCoordinator {
     var errorMessage: String?
     var ultimaActualizacionPrecios: Date?
 
+    // Preferencias persistidas en UserDefaults
+    private static let showMenuBarExtraKey = "tr_portfolio_show_menubar_extra_v1"
+
+    var showMenuBarExtra: Bool {
+        didSet {
+            UserDefaults.standard.set(showMenuBarExtra, forKey: Self.showMenuBarExtraKey)
+        }
+    }
+
     // Triggers compartidos entre la barra de menús Archivo/Ver y MainWindowView
     var showImportCSVSheet: Bool = false
     var showExportBackupSheet: Bool = false
     var showRestoreBackupSheet: Bool = false
     var focusPositionsSearchTrigger: Int = 0
 
-    private let repository: LocalPortfolioRepository
+    private var repository: LocalPortfolioRepository
     private let yahooService = YahooFinanceService()
     private var didRunAutoRefreshCheck = false
 
-    init(repository: LocalPortfolioRepository = LocalPortfolioRepository()) {
-        self.repository = repository
-        let loaded = repository.load()
+    var isUsingCustomFolder: Bool {
+        repository.isUsingCustomFolder
+    }
+
+    var activeStorageURL: URL? {
+        repository.fileURL
+    }
+
+    var activeStorageDirectoryPath: String {
+        repository.activeDirectoryURL?.path ?? LocalPortfolioRepository.defaultStoreURL().deletingLastPathComponent().path
+    }
+
+    init(repository: LocalPortfolioRepository? = nil) {
+        let resolvedRepo = repository ?? LocalPortfolioRepository.resolvedFromPreferences()
+        self.repository = resolvedRepo
+        if UserDefaults.standard.object(forKey: Self.showMenuBarExtraKey) == nil {
+            self.showMenuBarExtra = true
+        } else {
+            self.showMenuBarExtra = UserDefaults.standard.bool(forKey: Self.showMenuBarExtraKey)
+        }
+        let loaded = resolvedRepo.load()
         self.database = loaded
         self.selectedProfileID = loaded.perfiles.first?.id
         self.ultimaActualizacionPrecios = loaded.mapeos.compactMap(\.ultimaActualizacion).max()
+    }
+
+    // MARK: - Ubicación de almacenamiento (Local / iCloud Drive)
+
+    /// Cambia la carpeta de persistencia (ej. una carpeta en iCloud Drive) guardando un bookmark persistente.
+    /// Si ya existe un `portfolio-store.json` en esa carpeta, lo carga automáticamente; si no existe, guarda los datos actuales allí.
+    func cambiarCarpetaAlmacenamiento(a folderURL: URL) {
+        do {
+            let newRepo = try LocalPortfolioRepository.saveCustomFolder(folderURL)
+            self.repository = newRepo
+
+            if newRepo.fileExistsOnDisk() {
+                let loaded = newRepo.load()
+                self.database = loaded
+                self.selectedProfileID = loaded.perfiles.first?.id
+                self.ultimaActualizacionPrecios = loaded.mapeos.compactMap(\.ultimaActualizacion).max()
+                errorMessage = nil
+                statusMessage = "Sincronizado con carpeta existente: \(folderURL.lastPathComponent) (\(loaded.perfiles.count) perfiles)"
+            } else {
+                try newRepo.save(database)
+                errorMessage = nil
+                statusMessage = "Datos guardados y sincronizados en \(folderURL.lastPathComponent)"
+            }
+        } catch {
+            errorMessage = "No se pudo configurar la carpeta seleccionada: \(error.localizedDescription)"
+        }
+    }
+
+    /// Vuelve al almacenamiento local por defecto en `~/Library/Application Support/TRPortfolio/` conservando los datos actuales.
+    func volverAlmacenamientoLocal() {
+        let localRepo = LocalPortfolioRepository.clearCustomFolder()
+        self.repository = localRepo
+        do {
+            try localRepo.save(database)
+            errorMessage = nil
+            statusMessage = "Almacenamiento restaurado a carpeta local (Application Support)."
+        } catch {
+            errorMessage = "No se pudo guardar en almacenamiento local: \(error.localizedDescription)"
+        }
+    }
+
+    /// Variación diaria (`1D`) de un activo concreto para el popover de la barra de menú.
+    func variacionDiariaPct(para simbolo: String) -> Double? {
+        let m = mapeo(para: simbolo)
+        let series = AssetDetailEngine.computePriceSeries(mapeo: m, range: .oneDay)
+        return series.deltaPct
     }
 
     var perfiles: [Perfil] {
@@ -523,7 +596,8 @@ final class PortfolioCoordinator {
                 fechaCierre: m.fechaCierre,
                 divisaOriginal: m.divisaOriginal,
                 tasaCambioAplicada: m.tasaCambioAplicada,
-                splits: m.splits
+                splits: m.splits,
+                historicoDiario: m.historicoDiario
             )
         }
 
@@ -626,7 +700,8 @@ final class PortfolioCoordinator {
                 fechaCierre: m.fechaCierre,
                 divisaOriginal: m.divisaOriginal,
                 tasaCambioAplicada: m.tasaCambioAplicada,
-                splits: m.splits
+                splits: m.splits,
+                historicoDiario: m.historicoDiario
             )
         }
 

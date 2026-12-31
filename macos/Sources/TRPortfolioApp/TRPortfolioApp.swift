@@ -6,6 +6,8 @@ import TRPortfolioCore
 typealias ViewState = SwiftUI.State
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    var keepAliveWhenMenuBarActive: () -> Bool = { false }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Necesario al lanzar con `swift run` (sin bundle .app) para que macOS le dé foco de teclado y barra de menús.
         NSApp.setActivationPolicy(.regular)
@@ -16,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        !keepAliveWhenMenuBarActive()
     }
 }
 
@@ -26,11 +28,17 @@ struct TRPortfolioApp: App {
     @ViewState private var coordinator = PortfolioCoordinator()
 
     var body: some Scene {
-        WindowGroup("TR Portfolio") {
+        @Bindable var bindableCoordinator = coordinator
+
+        WindowGroup("TR Portfolio", id: "main") {
             MainWindowView()
                 .environment(coordinator)
                 .frame(minWidth: 1080, minHeight: 700)
                 .onAppear {
+                    let coord = coordinator
+                    appDelegate.keepAliveWhenMenuBarActive = { [weak coord] in
+                        coord?.showMenuBarExtra ?? false
+                    }
                     NSApp.setActivationPolicy(.regular)
                     NSApp.activate(ignoringOtherApps: true)
                 }
@@ -89,6 +97,19 @@ struct TRPortfolioApp: App {
                 }
                 .keyboardShortcut("p", modifiers: [.command])
             }
+        }
+
+        MenuBarExtra(isInserted: $bindableCoordinator.showMenuBarExtra) {
+            MenuBarPopoverView()
+                .environment(coordinator)
+        } label: {
+            Image(systemName: "chart.line.uptrend.xyaxis")
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView()
+                .environment(coordinator)
         }
     }
 }

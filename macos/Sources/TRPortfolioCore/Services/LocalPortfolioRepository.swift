@@ -26,17 +26,26 @@ public struct PortfolioDatabase: Codable, Sendable {
     }
 }
 
-/// Almacenamiento local atómico en JSON dentro de `~/Library/Application Support/TRPortfolio/`
-/// (100 % local, sin dependencias externas y compatible con backups JSON directos).
+/// Almacenamiento atómico en JSON en `~/Library/Application Support/TRPortfolio/portfolio-store.json`
+/// o en una carpeta personalizada (por ejemplo iCloud Drive) resuelta mediante *security-scoped bookmark*.
 public struct LocalPortfolioRepository: Sendable {
-    public let fileURL: URL?
+    public static let storeFileName = "portfolio-store.json"
+    public static let customFolderBookmarkKey = "tr_portfolio_custom_folder_bookmark_v1"
+    public static let customFolderPathFallbackKey = "tr_portfolio_custom_folder_path_v1"
 
-    public init(fileURL: URL? = LocalPortfolioRepository.defaultStoreURL()) {
+    public let fileURL: URL?
+    public let scopedDirectoryURL: URL?
+
+    public init(
+        fileURL: URL? = LocalPortfolioRepository.defaultStoreURL(),
+        scopedDirectoryURL: URL? = nil
+    ) {
         self.fileURL = fileURL
+        self.scopedDirectoryURL = scopedDirectoryURL
     }
 
     public static func inMemory() -> LocalPortfolioRepository {
-        LocalPortfolioRepository(fileURL: nil)
+        LocalPortfolioRepository(fileURL: nil, scopedDirectoryURL: nil)
     }
 
     public static func defaultStoreURL() -> URL {
@@ -44,11 +53,124 @@ public struct LocalPortfolioRepository: Sendable {
             ?? FileManager.default.temporaryDirectory
         return base
             .appendingPathComponent("TRPortfolio", isDirectory: true)
-            .appendingPathComponent("portfolio-store.json")
+            .appendingPathComponent(storeFileName)
+    }
+
+    public var isUsingCustomFolder: Bool {
+        scopedDirectoryURL != nil
+    }
+
+    public var activeDirectoryURL: URL? {
+        scopedDirectoryURL ?? fileURL?.deletingLastPathComponent()
+    }
+
+    /// Resuelve la ubicación activa guardada en `UserDefaults` (carpeta personalizada/iCloud si existe; si no, local).
+    public static func resolvedFromPreferences(defaults: UserDefaults = .standard) -> LocalPortfolioRepository {
+        if let bookmarkData = defaults.data(forKey: customFolderBookmarkKey) {
+            var isStale = false
+            // 1. Intento con security-scoped bookmark (apps sandboxed / firmadas)
+            if let folderURL = try? URL(
+                resolvingBookmarkData: bookmarkData,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ) {
+                if isStale, let refreshed = try? createBookmark(for: folderURL) {
+                    defaults.set(refreshed, forKey: customFolderBookmarkKey)
+                }
+                return LocalPortfolioRepository(
+                    fileURL: folderURL.appendingPathComponent(storeFileName),
+                    scopedDirectoryURL: folderURL
+                )
+            }
+            // 2. Fallback para binarios ad-hoc no sandboxed
+            if let folderURL = try? URL(
+                resolvingBookmarkData: bookmarkData,
+                options: [],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ) {
+                if isStale, let refreshed = try? createBookmark(for: folderURL) {
+                    defaults.set(refreshed, forKey: customFolderBookmarkKey)
+                }
+                return LocalPortfolioRepository(
+                    fileURL: folderURL.appendingPathComponent(storeFileName),
+                    scopedDirectoryURL: folderURL
+                )
+            }
+        }
+
+        if let fallbackPath = defaults.string(forKey: customFolderPathFallbackKey),
+           !fallbackPath.isEmpty {
+            let folderURL = URL(fileURLWithPath: fallbackPath, isDirectory: true)
+            if FileManager.default.fileExists(atPath: folderURL.path) {
+                return LocalPortfolioRepository(
+                    fileURL: folderURL.appendingPathComponent(storeFileName),
+                    scopedDirectoryURL: folderURL
+                )
+            }
+        }
+
+        return LocalPortfolioRepository(fileURL: defaultStoreURL(), scopedDirectoryURL: nil)
+    }
+
+    /// Crea un bookmark persistente (security-scoped con fallback automático si el binario no está en sandbox).
+    public static func createBookmark(for folderURL: URL) throws -> Data {
+        if let scoped = try? folderURL.bookmarkData(
+            options: [.withSecurityScope],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        ) {
+            return scoped
+        }
+        return try folderURL.bookmarkData(
+            options: [],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+    }
+
+    /// Guarda la carpeta personalizada en `UserDefaults` y devuelve el nuevo repositorio configurado.
+    public static func saveCustomFolder(
+        _ folderURL: URL,
+        defaults: UserDefaults = .standard
+    ) throws -> LocalPortfolioRepository {
+        let needsStop = folderURL.startAccessingSecurityScopedResource()
+        defer {
+            if needsStop { folderURL.stopAccessingSecurityScopedResource() }
+        }
+        let bookmark = try createBookmark(for: folderURL)
+        defaults.set(bookmark, forKey: customFolderBookmarkKey)
+        defaults.set(folderURL.path, forKey: customFolderPathFallbackKey)
+        return LocalPortfolioRepository(
+            fileURL: folderURL.appendingPathComponent(storeFileName),
+            scopedDirectoryURL: folderURL
+        )
+    }
+
+    /// Restaura el almacenamiento local por defecto en `Application Support`.
+    public static func clearCustomFolder(defaults: UserDefaults = .standard) -> LocalPortfolioRepository {
+        defaults.removeObject(forKey: customFolderBookmarkKey)
+        defaults.removeObject(forKey: customFolderPathFallbackKey)
+        return LocalPortfolioRepository(fileURL: defaultStoreURL(), scopedDirectoryURL: nil)
+    }
+
+    public func fileExistsOnDisk() -> Bool {
+        guard let url = fileURL else { return false }
+        let needsStop = scopedDirectoryURL?.startAccessingSecurityScopedResource() ?? false
+        defer {
+            if needsStop { scopedDirectoryURL?.stopAccessingSecurityScopedResource() }
+        }
+        return FileManager.default.fileExists(atPath: url.path)
     }
 
     public func load() -> PortfolioDatabase {
-        guard let url = fileURL, FileManager.default.fileExists(atPath: url.path) else {
+        guard let url = fileURL else { return PortfolioDatabase() }
+        let needsStop = scopedDirectoryURL?.startAccessingSecurityScopedResource() ?? false
+        defer {
+            if needsStop { scopedDirectoryURL?.stopAccessingSecurityScopedResource() }
+        }
+        guard FileManager.default.fileExists(atPath: url.path) else {
             return PortfolioDatabase()
         }
         do {
@@ -63,6 +185,10 @@ public struct LocalPortfolioRepository: Sendable {
 
     public func save(_ database: PortfolioDatabase) throws {
         guard let url = fileURL else { return }
+        let needsStop = scopedDirectoryURL?.startAccessingSecurityScopedResource() ?? false
+        defer {
+            if needsStop { scopedDirectoryURL?.stopAccessingSecurityScopedResource() }
+        }
         let dir = url.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: dir.path) {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -131,6 +131,12 @@ struct MainWindowView: View {
                     } label: {
                         Label("Restaurar backup (.json)…", systemImage: "arrow.counterclockwise")
                     }
+
+                    Divider()
+
+                    SettingsLink {
+                        Label("Ajustes (iCloud y barra de menú)…", systemImage: "gearshape")
+                    }
                 } label: {
                     Label("Más", systemImage: "ellipsis.circle")
                 }

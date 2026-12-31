@@ -1,5 +1,6 @@
 import SwiftUI
 import TRPortfolioCore
+import UniformTypeIdentifiers
 
 struct FiscalidadView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
@@ -9,10 +10,23 @@ struct FiscalidadView: View {
 
     @ViewState private var selectedYear: Int? = nil // nil = Todos los años
     @ViewState private var hoveredSaleID: String?
+    @ViewState private var showExportCSV = false
+    @ViewState private var showExportPDF = false
+    @ViewState private var csvExportDoc: FiscalCSVDocument?
+    @ViewState private var pdfExportDoc: FiscalPDFDocument?
 
     private var privacy: Bool { coordinator.privacyMode }
     private var positiveColor: Color { TRTheme.positive(colorScheme) }
     private var negativeColor: Color { TRTheme.negative(colorScheme) }
+
+    private func defaultExportFilename(ext: String) -> String {
+        let safeProfile = perfil.nombre
+            .lowercased()
+            .replacingOccurrences(of: " ", with: "-")
+            .filter { $0.isLetter || $0.isNumber || $0 == "-" }
+        let suffix = selectedYear.map(String.init) ?? "todos"
+        return "informe-fiscal-\(safeProfile.isEmpty ? "cartera" : safeProfile)-\(suffix).\(ext)"
+    }
 
     var body: some View {
         let report = coordinator.calcularReporteFiscal(perfil: perfil, year: selectedYear)
@@ -39,6 +53,27 @@ struct FiscalidadView: View {
                     }
                     .pickerStyle(.menu)
                     .frame(width: 155)
+
+                    Menu {
+                        Button {
+                            pdfExportDoc = FiscalPDFDocument(report: report, profileName: perfil.nombre)
+                            showExportPDF = true
+                        } label: {
+                            Label("Exportar informe en PDF…", systemImage: "doc.richtext")
+                        }
+
+                        Button {
+                            csvExportDoc = FiscalCSVDocument(report: report, profileName: perfil.nombre)
+                            showExportCSV = true
+                        } label: {
+                            Label("Exportar informe en CSV…", systemImage: "tablecells")
+                        }
+                    } label: {
+                        Label("Exportar informe", systemImage: "square.and.arrow.up")
+                    }
+                    .menuStyle(.borderedButton)
+                    .fixedSize()
+                    .help("Exportar el resumen fiscal del ejercicio seleccionado en PDF o CSV")
                 }
 
                 // Tarjetas KPI fiscales
@@ -200,6 +235,37 @@ struct FiscalidadView: View {
             .padding(24)
         }
         .navigationTitle("Fiscalidad · \(perfil.nombre)")
+        .fileExporter(
+            isPresented: $showExportPDF,
+            document: pdfExportDoc,
+            contentType: .pdf,
+            defaultFilename: defaultExportFilename(ext: "pdf")
+        ) { result in
+            switch result {
+            case .success(let url):
+                coordinator.errorMessage = nil
+                coordinator.statusMessage = "Informe fiscal PDF exportado en \(url.lastPathComponent)"
+            case .failure(let error):
+                coordinator.errorMessage = "Error al exportar informe PDF: \(error.localizedDescription)"
+            }
+        }
+        .background(
+            Color.clear
+                .fileExporter(
+                    isPresented: $showExportCSV,
+                    document: csvExportDoc,
+                    contentType: .commaSeparatedText,
+                    defaultFilename: defaultExportFilename(ext: "csv")
+                ) { result in
+                    switch result {
+                    case .success(let url):
+                        coordinator.errorMessage = nil
+                        coordinator.statusMessage = "Informe fiscal CSV exportado en \(url.lastPathComponent)"
+                    case .failure(let error):
+                        coordinator.errorMessage = "Error al exportar informe CSV: \(error.localizedDescription)"
+                    }
+                }
+        )
     }
 
     private func fiscalKPICard(title: String, value: String, valueColor: Color, subtitle: String) -> some View {

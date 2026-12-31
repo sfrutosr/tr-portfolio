@@ -174,8 +174,11 @@ struct OverviewView: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
 
-                    xirrBadgeView
-                        .padding(.top, 2)
+                    HStack(spacing: 6) {
+                        twrBadgeView
+                        xirrBadgeView
+                    }
+                    .padding(.top, 2)
                 }
             }
 
@@ -301,7 +304,7 @@ struct OverviewView: View {
                 horizontalPadding: 10,
                 verticalPadding: 4
             )
-            .help("Rentabilidad anualizada real sobre tus flujos de caja (\(xirr.spanDays) días de histórico)")
+            .help("XIRR: rentabilidad anualizada personal ponderada por dinero sobre tus flujos de caja (\(xirr.spanDays) días de histórico).")
         } else if xirr.reason == "short_history" && resumen.valorActualTotal != nil {
             TRBadgePill(
                 text: "TIR (XIRR): < 30 días",
@@ -310,7 +313,29 @@ struct OverviewView: View {
                 horizontalPadding: 10,
                 verticalPadding: 4
             )
-            .help("Se necesitan al menos 30 días de histórico para anualizar la rentabilidad (XIRR)")
+            .help("Se necesitan al menos 30 días de histórico para anualizar la rentabilidad (XIRR).")
+        }
+    }
+
+    @ViewBuilder
+    private var twrBadgeView: some View {
+        let twr = resumen.twr
+        if let cum = twr.cumulativePct, cum.isFinite {
+            let col = cum >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
+            let annDetail: String = {
+                if let ann = twr.annualizedPct, ann.isFinite {
+                    return " (\(TRFormatters.formatPercent(ann, signed: true)) anualizado)"
+                }
+                return ""
+            }()
+            TRBadgePill(
+                text: "TWR: \(TRFormatters.formatPercent(cum, signed: true))",
+                color: col,
+                font: .caption.weight(.semibold),
+                horizontalPadding: 10,
+                verticalPadding: 4
+            )
+            .help("TWR (Time-Weighted Return)\(annDetail): rendimiento real de tus activos independiente del ritmo de tus aportaciones. A diferencia de la XIRR (ponderada por dinero), elimina el efecto del calendario de compras.")
         }
     }
 

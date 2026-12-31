@@ -175,6 +175,7 @@ public struct ResumenCartera: Sendable {
     public let totalOperaciones: Int
     public let numeroCompras: Int
     public let xirr: XIRRResult
+    public let twr: TWRResult
 }
 
 /// Motor financiero base: aplicación de splits (sin mutar datos originales), FIFO y valoración.
@@ -205,6 +206,7 @@ public enum PortfolioEngine {
         public let divisaOriginal: String
         public let tasaCambioAplicada: Double?
         public let splits: [SplitEvento]
+        public let historicoDiario: [String: Double]
 
         public init(
             ticker: String,
@@ -212,7 +214,8 @@ public enum PortfolioEngine {
             fechaCierre: String?,
             divisaOriginal: String = "EUR",
             tasaCambioAplicada: Double? = nil,
-            splits: [SplitEvento] = []
+            splits: [SplitEvento] = [],
+            historicoDiario: [String: Double] = [:]
         ) {
             self.ticker = ticker
             self.precio = precio
@@ -220,6 +223,7 @@ public enum PortfolioEngine {
             self.divisaOriginal = divisaOriginal
             self.tasaCambioAplicada = tasaCambioAplicada
             self.splits = splits
+            self.historicoDiario = historicoDiario
         }
     }
 
@@ -440,6 +444,13 @@ public enum PortfolioEngine {
             incluirPerksComoInvertido: incluirPerksComoInvertido
         )
 
+        let twr = TWRCalculator.computePortfolioTWR(
+            transacciones: sorted,
+            mapeosPorSimbolo: mapeosPorSimbolo,
+            ajustesPorSimbolo: ajustesPorSimbolo,
+            incluirPerksComoInvertido: incluirPerksComoInvertido
+        )
+
         return ResumenCartera(
             posiciones: posiciones,
             capitalInvertidoTotal: totalInvertidoGlobal,
@@ -452,7 +463,8 @@ public enum PortfolioEngine {
             activosConPrecio: activosConPrecio,
             totalOperaciones: transacciones.count,
             numeroCompras: numeroCompras,
-            xirr: xirr
+            xirr: xirr,
+            twr: twr
         )
     }
 }

@@ -1,0 +1,20 @@
+# Datos personales de cartera y copias de seguridad
+*.csv
+*backup*.json
+precios.json
+precios.js
+tickers.json
+
+# Entorno virtual y caché de Python
+.venv/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# Xcode / Swift / App nativa macOS
+build/
+*.xcodeproj/xcuserdata/
+.build/
+DerivedData/

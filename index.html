@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cartera Familiar · Trade Republic Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Global Drag & Drop Overlay -->
+  <div id="global-drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-overlay-card">
+      <div class="drop-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+      </div>
+      <h2>Suelta tu CSV de Trade Republic</h2>
+      <p id="drop-overlay-target">Se importará en el perfil activo</p>
+    </div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+            <polyline points="16 7 22 7 22 13" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Portfolio TR</h1>
+          <div class="brand-meta-row">
+            <span class="brand-subtitle">100 % local · Perfiles aislados</span>
+            <span id="prices-updated-badge" class="prices-updated-badge hidden" title="Última actualización de precios.json"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <!-- Profile Selector + Quick Rename + New Profile -->
+        <div class="profile-bar-group" id="profile-bar-group">
+          <div class="select-wrapper profile-select-wrapper" id="profile-select-wrapper">
+            <span id="profile-dot" class="profile-dot"></span>
+            <label for="profile-select" class="sr-only">Perfil activo</label>
+            <select id="profile-select" class="control-select" title="Seleccionar perfil"></select>
+          </div>
+
+          <button id="btn-rename-active-profile" class="btn btn-icon" type="button" title="Renombrar perfil activo" aria-label="Renombrar perfil activo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+            </svg>
+          </button>
+
+          <button id="btn-new-profile-top" class="btn btn-secondary" type="button" title="Crear un nuevo perfil independiente">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Nuevo perfil</span>
+          </button>
+        </div>
+
+        <!-- Year Filter Selector -->
+        <div class="control-group" id="year-control-group">
+          <label for="year-select" class="sr-only">Filtro por año</label>
+          <div class="select-wrapper">
+            <svg class="select-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <select id="year-select" class="control-select" title="Filtrar por año"></select>
+          </div>
+        </div>
+
+        <!-- Reload Prices Button -->
+        <button id="btn-reload-prices" class="btn btn-secondary" type="button" title="Recargar la página para leer los últimos precios de precios.js">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+          <span>Recargar precios</span>
+        </button>
+
+        <!-- Import CSV Button -->
+        <button id="btn-open-import" class="btn btn-primary" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span>Importar CSV</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button id="btn-theme-toggle" class="btn btn-icon" type="button" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">
+          <svg id="icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+          <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <!-- Settings & Profiles Manager Button -->
+        <button id="btn-open-settings" class="btn btn-icon" type="button" title="Gestionar perfiles, copias de seguridad y borrado" aria-label="Configuración">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="container">
+    <!-- Welcome State (shown when 0 profiles exist) -->
+    <section id="welcome-no-profiles" class="empty-state hidden">
+      <div class="empty-card welcome-card">
+        <div class="empty-icon welcome-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <line x1="19" y1="8" x2="19" y2="14"></line>
+            <line x1="22" y1="11" x2="16" y2="11"></line>
+          </svg>
+        </div>
+        <h2>Bienvenido a tu Dashboard de Trade Republic</h2>
+        <p class="welcome-desc">
+          Crea un perfil independiente para cada miembro de la familia (por ejemplo, <strong>Personal</strong>, <strong>Pareja</strong>, <strong>Ahorro</strong>…). Cada perfil guarda sus operaciones de forma 100 % aislada y local en tu navegador, sin servidores externos.
+        </p>
+        <div class="empty-actions">
+          <button id="btn-create-first-profile" class="btn btn-primary" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            Crear primer perfil
+          </button>
+          <button id="btn-welcome-restore" class="btn btn-ghost" type="button">
+            Restaurar backup (.json)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Context Bar (shown when a profile is active) -->
+    <section id="context-bar" class="context-bar hidden">
+      <div class="context-left">
+        <span id="context-badge" class="badge badge-profile">Perfil</span>
+        <span id="context-period" class="context-period">Histórico completo</span>
+      </div>
+      <div class="context-right">
+        <label class="checkbox-pill" for="chk-include-interest" title="Incluye las filas INTEREST_PAYMENT de Trade Republic como intereses de liquidez">
+          <input type="checkbox" id="chk-include-interest" />
+          <span>Incluir intereses (<code>INTEREST_PAYMENT</code>)</span>
+        </label>
+        <label class="checkbox-pill" for="chk-include-perks-cost" title="Las participaciones de Saveback y Stockperk siempre se suman a tu cartera. Activa esta opción para sumar también su importe al capital invertido y ver la rentabilidad pura del activo.">
+          <input type="checkbox" id="chk-include-perks-cost" />
+          <span>Incluir Saveback/Stockperk como capital invertido</span>
+        </label>
+        <button id="btn-clear-history-bar" class="btn btn-ghost btn-sm btn-danger-ghost hidden" type="button" title="Borra todas las operaciones del perfil activo manteniendo el perfil creado">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+            <path d="M10 11v6"></path>
+            <path d="M14 11v6"></path>
+          </svg>
+          <span>Borrar histórico</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Error Banner for Impossible Sells (selling more shares than owned) -->
+    <div id="sell-errors-banner" class="alert alert-danger hidden" role="alert">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+        <line x1="12" y1="9" x2="12" y2="13"></line>
+        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+      <div id="sell-errors-banner-text"></div>
+    </div>
+
+    <!-- Informational Banner for BENEFITS_SAVEBACK / STOCKPERK -->
+    <div id="perks-banner" class="alert alert-warning hidden" role="status">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
+      </svg>
+      <div id="perks-banner-text"></div>
+    </div>
+
+    <!-- Offline Chart.js fallback warning -->
+    <div id="chartjs-warning" class="alert alert-warning hidden" role="alert">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+      <div>No se ha podido cargar Chart.js desde CDN (sin conexión a internet). Las métricas y tablas funcionan con normalidad.</div>
+    </div>
+
+    <!-- Empty Profile State (shown when active profile has no transactions) -->
+    <section id="empty-state" class="empty-state hidden">
+      <div class="empty-card">
+        <div class="empty-dropzone" id="empty-dropzone">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="12" y1="18" x2="12" y2="12"></line>
+              <line x1="9" y1="15" x2="15" y2="15"></line>
+            </svg>
+          </div>
+          <h2 id="empty-title">Sin operaciones en este perfil</h2>
+          <p id="empty-subtitle">
+            Arrastra aquí uno o varios archivos CSV exportados de Trade Republic para analizar la cartera de <strong id="empty-profile-name"></strong>. Todos los datos permanecen 100 % en tu navegador.
+          </p>
+          <div class="empty-actions">
+            <button id="btn-empty-upload" class="btn btn-primary" type="button">
+              Seleccionar archivo CSV
+            </button>
+            <button id="btn-load-demo" class="btn btn-ghost" type="button">
+              Cargar datos de prueba
+            </button>
+          </div>
+          <p class="empty-hint">
+            Soporta carga incremental sin duplicados (clave <code>transaction_id</code>) y filtrado automático de tarjetas/ingresos.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dashboard Content (hidden when empty) -->
+    <div id="dashboard-content" class="dashboard-content hidden">
+      <!-- Trade Republic Hero Portfolio Summary + Minimalist Evolution Chart -->
+      <section class="tr-hero-card" aria-label="Patrimonio total y evolución de la cartera">
+        <div class="tr-hero-top">
+          <div class="tr-hero-main">
+            <span class="tr-hero-eyebrow">Patrimonio total · Valor actual</span>
+            <div class="tr-hero-value tabular-nums" id="kpi-market-value">—</div>
+            <div class="tr-hero-range-row" id="hero-range-row">
+              <span class="kpi-icon kpi-icon-emerald tr-hero-pnl-icon" id="hero-range-icon">↗</span>
+              <strong class="tr-hero-pnl-val tabular-nums" id="hero-range-delta">—</strong>
+              <span class="tr-hero-range-label" id="hero-range-label">Último mes</span>
+            </div>
+            <div class="tr-hero-pnl-row tr-hero-total-row">
+              <span class="tr-hero-total-caption">Total histórico:</span>
+              <span class="kpi-icon kpi-icon-emerald tr-hero-pnl-icon-sm" id="kpi-pnl-icon">↗</span>
+              <strong class="tr-hero-total-val tabular-nums" id="kpi-pnl">—</strong>
+              <span class="tr-hero-pnl-sub tabular-nums" id="kpi-pnl-sub">Sin cotizaciones cargadas</span>
+              <span class="xirr-pill tabular-nums hidden" id="kpi-xirr-pill" title="Rentabilidad anualizada real (TIR / XIRR) calculada sobre tus flujos reales de caja"></span>
+            </div>
+            <div class="tr-hero-meta tabular-nums" id="kpi-market-value-sub">Ejecuta actualizar_precios.py o edita precios</div>
+          </div>
+          <div class="tr-hero-side">
+            <div class="tr-hero-stat">
+              <span class="kpi-label">Capital invertido</span>
+              <div class="tr-hero-stat-val tabular-nums" id="kpi-invested">0,00 €</div>
+              <div class="kpi-sub tabular-nums" id="kpi-invested-sub">0 compras en el periodo</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tr-hero-chart-wrap" id="hero-chart-wrap">
+          <div class="tr-hero-chart-canvas-box">
+            <canvas id="chart-hero-portfolio"></canvas>
+            <div class="tr-hero-chart-empty hidden" id="hero-chart-empty">
+              Ejecuta <code>actualizar_precios.py</code> para cargar la curva histórica de tu cartera.
+            </div>
+          </div>
+          <div class="tr-hero-chart-footer">
+            <div class="tr-range-pills" id="hero-range-pills" role="group" aria-label="Rango temporal de evolución">
+              <button type="button" class="tr-range-pill" data-range="1D">1D</button>
+              <button type="button" class="tr-range-pill" data-range="1S">1S</button>
+              <button type="button" class="tr-range-pill active" data-range="1M">1M</button>
+              <button type="button" class="tr-range-pill" data-range="YTD">YTD</button>
+              <button type="button" class="tr-range-pill" data-range="1A">1A</button>
+              <button type="button" class="tr-range-pill" data-range="ALL">Todo</button>
+            </div>
+            <div class="tr-hero-footer-right">
+              <span class="tr-hero-chart-hint tabular-nums" id="hero-chart-hint"></span>
+              <div class="tr-mode-pills" id="hero-mode-pills" role="group" aria-label="Modo de visualización del gráfico">
+                <button type="button" class="tr-mode-pill active" id="btn-hero-mode-perf" data-hero-mode="performance">Rendimiento (€)</button>
+                <button type="button" class="tr-mode-pill" id="btn-hero-mode-value" data-hero-mode="value">Valor total (€)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Minimalist Section Tabs -->
+      <nav class="dashboard-tabs" role="tablist" aria-label="Secciones del dashboard">
+        <button type="button" class="tab-pill active" id="tab-btn-overview" data-tab="overview" role="tab" aria-selected="true">Resumen</button>
+        <button type="button" class="tab-pill" id="tab-btn-rebalance" data-tab="rebalance" role="tab" aria-selected="false">Rebalanceo</button>
+        <button type="button" class="tab-pill" id="tab-btn-fiscal" data-tab="fiscal" role="tab" aria-selected="false">Fiscalidad / Cerradas</button>
+      </nav>
+
+      <!-- TAB 1: Overview -->
+      <div id="tab-panel-overview" class="tab-panel">
+      <!-- Secondary KPI Cards Grid -->
+      <section class="kpi-grid" id="kpi-grid" aria-label="Indicadores secundarios">
+        <article class="kpi-card hidden" id="kpi-realized-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Ganancia/Pérdida realizada (FIFO)</span>
+            <span class="kpi-icon kpi-icon-emerald" id="kpi-realized-icon">✓</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpi-realized">0,00 €</div>
+          <div class="kpi-sub tabular-nums" id="kpi-realized-sub">0 ventas en el periodo</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Comisiones totales</span>
+            <span class="kpi-icon kpi-icon-rose">%</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpi-fees">0,00 €</div>
+          <div class="kpi-sub tabular-nums" id="kpi-fees-sub">0,00 % sobre invertido</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Dividendos cobrados</span>
+            <span class="kpi-icon kpi-icon-emerald">+</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpi-dividends">0,00 €</div>
+          <div class="kpi-sub tabular-nums" id="kpi-dividends-sub">0 pagos de dividendo</div>
+        </article>
+
+        <article class="kpi-card hidden" id="kpi-interest-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Intereses de liquidez</span>
+            <span class="kpi-icon kpi-icon-cyan">~</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpi-interest">0,00 €</div>
+          <div class="kpi-sub tabular-nums" id="kpi-interest-sub">0 abonos de interés</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Activos y operaciones</span>
+            <span class="kpi-icon kpi-icon-violet">#</span>
+          </div>
+          <div class="kpi-value tabular-nums" id="kpi-assets">0 activos</div>
+          <div class="kpi-sub tabular-nums" id="kpi-ops-sub">0 operaciones totales</div>
+        </article>
+
+        <article class="kpi-card kpi-card-wide" id="kpi-class-card">
+          <div class="kpi-header">
+            <span class="kpi-label">Distribución por clase de activo</span>
+          </div>
+          <div class="class-progress-bar" id="kpi-class-bar" aria-label="Distribución por clase"></div>
+          <div class="class-legend-inline" id="kpi-class-legend"></div>
+        </article>
+      </section>
+
+      <!-- Charts Section -->
+      <section class="charts-grid" aria-label="Gráficos de cartera">
+        <!-- Evolution Chart (Full Width) -->
+        <article class="card chart-card chart-card-full">
+          <div class="card-header">
+            <div>
+              <h2 id="evolution-chart-title">Evolución temporal de inversión</h2>
+              <p id="evolution-chart-subtitle" class="card-subtitle">Capital invertido y acumulado histórico</p>
+            </div>
+            <div class="chart-legend-pills">
+              <span class="legend-pill"><span class="dot dot-bar"></span>Invertido periodo</span>
+              <span class="legend-pill"><span class="dot dot-line"></span>Acumulado</span>
+            </div>
+          </div>
+          <div class="chart-container chart-container-tall">
+            <canvas id="chart-evolution"></canvas>
+          </div>
+        </article>
+
+        <!-- Donut Chart: By Asset -->
+        <article class="card chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Distribución por activo</h2>
+              <p class="card-subtitle" id="donut-chart-subtitle">Peso según valor actual (o capital invertido si falta precio)</p>
+            </div>
+            <div class="segmented-toggle" role="group" aria-label="Base del gráfico de donut">
+              <button type="button" class="seg-btn active" id="btn-donut-market" data-donut-mode="marketValue">Valor actual</button>
+              <button type="button" class="seg-btn" id="btn-donut-invested" data-donut-mode="invested">Invertido</button>
+            </div>
+          </div>
+          <div class="chart-container chart-container-donut">
+            <canvas id="chart-donut"></canvas>
+          </div>
+        </article>
+
+        <!-- Bar Chart: By Asset Class -->
+        <article class="card chart-card">
+          <div class="card-header">
+            <div>
+              <h2>Distribución por clase</h2>
+              <p class="card-subtitle">Acciones (STOCK), Fondos/ETF (FUND) y otros</p>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chart-asset-class"></canvas>
+          </div>
+        </article>
+
+        <!-- Comparative Monthly Dividends & Interest Chart -->
+        <article class="card chart-card chart-card-full" id="passive-chart-card">
+          <div class="card-header treemap-header">
+            <div>
+              <h2>Dividendos e intereses mensuales</h2>
+              <p class="card-subtitle" id="passive-chart-subtitle">Comparativa mensual (Ene–Dic) entre años del perfil activo</p>
+            </div>
+            <div class="segmented-toggle" role="group" aria-label="Tipo de ingresos pasivos">
+              <button type="button" class="seg-btn active" id="btn-passive-all" data-passive-mode="all">Todos</button>
+              <button type="button" class="seg-btn" id="btn-passive-div" data-passive-mode="dividends">Dividendos</button>
+              <button type="button" class="seg-btn" id="btn-passive-int" data-passive-mode="interest">Intereses</button>
+            </div>
+          </div>
+          <div class="chart-container" id="passive-chart-wrap">
+            <canvas id="chart-passive-income"></canvas>
+          </div>
+          <div id="passive-chart-empty" class="treemap-empty hidden" style="height:120px;">
+            Todavía no hay ingresos por dividendos ni intereses registrados en este perfil.
+          </div>
+          <div id="passive-summary-row" class="passive-summary-row"></div>
+        </article>
+
+        <!-- Portfolio Treemap (Heatmap) -->
+        <article class="card chart-card chart-card-full">
+          <div class="card-header treemap-header">
+            <div>
+              <h2>Mapa de calor de la cartera (Treemap)</h2>
+              <p class="card-subtitle" id="treemap-subtitle">Tamaño según valor actual · Color según rentabilidad no realizada (%)</p>
+            </div>
+            <div class="treemap-header-controls">
+              <div class="treemap-scale" aria-label="Escala de rentabilidad">
+                <span>−15%</span>
+                <span class="treemap-scale-bar"></span>
+                <span>+15%</span>
+              </div>
+              <div class="segmented-toggle" role="group" aria-label="Criterio de tamaño del Treemap">
+                <button type="button" class="seg-btn active" id="btn-treemap-market" data-treemap-mode="marketValue">Valor actual</button>
+                <button type="button" class="seg-btn" id="btn-treemap-invested" data-treemap-mode="invested">Capital invertido</button>
+              </div>
+            </div>
+          </div>
+          <div id="treemap-container" class="treemap-container" role="region" aria-label="Mapa de calor de posiciones abiertas"></div>
+        </article>
+      </section>
+
+      <!-- Aggregated Positions Table -->
+      <section class="card table-card" aria-label="Posiciones agregadas">
+        <div class="card-header table-header-wrap">
+          <div>
+            <h2>Posiciones agregadas</h2>
+            <p class="card-subtitle" id="positions-subtitle">Resumen por ISIN con precio medio ponderado por participaciones</p>
+          </div>
+          <div class="table-controls">
+            <button id="btn-open-splits-quick" class="btn btn-secondary btn-sm" type="button" title="Gestionar reglas manuales de splits de acciones">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 3 21 3 21 8"></polyline>
+                <line x1="4" y1="20" x2="21" y2="3"></line>
+                <polyline points="21 16 21 21 16 21"></polyline>
+                <line x1="15" y1="15" x2="21" y2="21"></line>
+                <line x1="4" y1="4" x2="9" y2="9"></line>
+              </svg>
+              <span id="btn-splits-quick-label">Splits</span>
+            </button>
+            <input type="search" id="positions-search" class="input-control input-sm" placeholder="Buscar activo o ISIN..." />
+          </div>
+        </div>
+        <div class="table-responsive table-responsive-desktop-fit">
+          <table class="data-table positions-table-compact" id="positions-table">
+            <thead>
+              <tr>
+                <th data-sort="name" class="sortable">Activo <span class="sort-indicator"></span></th>
+                <th data-sort="shares" class="sortable text-right">Títulos / P. medio <span class="sort-indicator"></span></th>
+                <th data-sort="currentPrice" class="sortable text-right">Precio actual <span class="sort-indicator"></span></th>
+                <th data-sort="invested" class="sortable text-right">Invertido <span class="sort-indicator"></span></th>
+                <th data-sort="marketValue" class="sortable text-right">Valor actual <span class="sort-indicator"></span></th>
+                <th data-sort="unrealizedPnL" class="sortable text-right">Rentabilidad <span class="sort-indicator"></span></th>
+              </tr>
+            </thead>
+            <tbody id="positions-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Portfolio Simulator / Projection Section -->
+      <section class="card simulator-card" id="simulator-section" aria-label="Simulador y proyección de cartera">
+        <div class="card-header simulator-header">
+          <div>
+            <h2>Simulador y proyección de cartera</h2>
+            <p class="card-subtitle">Proyección de interés compuesto precargada con los datos reales del perfil activo</p>
+          </div>
+          <div class="simulator-header-actions">
+            <div class="scenario-pills" role="group" aria-label="Escenarios rápidos de rentabilidad">
+              <button type="button" class="btn btn-ghost btn-sm scenario-btn" id="btn-sim-conservative" data-sim-rate="5">Conservador 5 %</button>
+              <button type="button" class="btn btn-ghost btn-sm scenario-btn" id="btn-sim-moderate" data-sim-rate="7">Moderado 7 %</button>
+              <button type="button" class="btn btn-ghost btn-sm scenario-btn" id="btn-sim-historical">Histórico real</button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-sim-reset" title="Restablecer todos los campos a los datos actuales del perfil">
+              Restablecer a datos reales
+            </button>
+          </div>
+        </div>
+
+        <div class="simulator-grid">
+          <!-- Controls Panel -->
+          <div class="simulator-controls">
+            <!-- Capital inicial -->
+            <div class="sim-field">
+              <div class="sim-field-head">
+                <label for="sim-initial-input">Capital inicial (€)</label>
+                <div class="sim-input-unit">
+                  <input type="number" id="sim-initial-input" class="input-control sim-num-input tabular-nums" min="0" step="100" value="0" />
+                  <span>€</span>
+                </div>
+              </div>
+              <input type="range" id="sim-initial-slider" class="sim-range" min="0" max="100000" step="100" value="0" />
+              <span class="sim-hint" id="sim-initial-hint">Valor actual de posiciones abiertas</span>
+            </div>
+
+            <!-- Aportación anual -->
+            <div class="sim-field">
+              <div class="sim-field-head">
+                <label for="sim-contrib-input">Aportación anual (€)</label>
+                <div class="sim-input-unit">
+                  <input type="number" id="sim-contrib-input" class="input-control sim-num-input tabular-nums" min="0" step="100" value="0" />
+                  <span>€/año</span>
+                </div>
+              </div>
+              <input type="range" id="sim-contrib-slider" class="sim-range" min="0" max="30000" step="100" value="0" />
+              <div class="sim-hint-row">
+                <span class="sim-hint" id="sim-contrib-source">Compras reales últimos 12 meses</span>
+                <strong class="sim-monthly-pill tabular-nums" id="sim-contrib-monthly">≈ 0,00 €/mes</strong>
+              </div>
+            </div>
+
+            <!-- Rentabilidad anual esperada -->
+            <div class="sim-field">
+              <div class="sim-field-head">
+                <label for="sim-rate-input">Rentabilidad anual esperada (%)</label>
+                <div class="sim-input-unit">
+                  <input type="number" id="sim-rate-input" class="input-control sim-num-input tabular-nums" min="-10" max="30" step="0.5" value="7" />
+                  <span>%</span>
+                </div>
+              </div>
+              <input type="range" id="sim-rate-slider" class="sim-range" min="-10" max="30" step="0.5" value="7" />
+              <span class="sim-hint" id="sim-rate-note">Se usa 7 % por defecto</span>
+            </div>
+
+            <!-- Horizonte temporal -->
+            <div class="sim-field">
+              <div class="sim-field-head">
+                <label for="sim-years-input">Horizonte temporal</label>
+                <div class="sim-input-unit">
+                  <input type="number" id="sim-years-input" class="input-control sim-num-input tabular-nums" min="1" max="60" step="1" value="15" />
+                  <span>años</span>
+                </div>
+              </div>
+              <input type="range" id="sim-years-slider" class="sim-range" min="1" max="60" step="1" value="15" />
+              <span class="sim-hint" id="sim-years-hint">Proyección a 15 años</span>
+            </div>
+          </div>
+
+          <!-- Results + Chart Panel -->
+          <div class="simulator-output">
+            <div class="sim-kpis">
+              <div class="sim-kpi-box">
+                <span class="sim-kpi-label">Valor final estimado</span>
+                <strong class="sim-kpi-value tabular-nums" id="sim-res-final">0,00 €</strong>
+                <span class="sim-kpi-sub tabular-nums" id="sim-res-final-sub">al cabo de 15 años</span>
+              </div>
+              <div class="sim-kpi-box">
+                <span class="sim-kpi-label">Total aportado</span>
+                <strong class="sim-kpi-value tabular-nums" id="sim-res-contributed">0,00 €</strong>
+                <span class="sim-kpi-sub tabular-nums" id="sim-res-contributed-sub">Inicial + aportaciones</span>
+              </div>
+              <div class="sim-kpi-box">
+                <span class="sim-kpi-label">Beneficio interés compuesto</span>
+                <strong class="sim-kpi-value tabular-nums" id="sim-res-gain">0,00 €</strong>
+                <span class="sim-kpi-sub tabular-nums" id="sim-res-gain-sub">+0,0 % sobre aportado</span>
+              </div>
+            </div>
+
+            <div class="chart-container sim-chart-container">
+              <canvas id="chart-simulator"></canvas>
+            </div>
+
+            <p class="sim-footnote">
+              Nota: esta proyección es una simulación orientativa basada en una rentabilidad anual constante con capitalización mensual. No incluye impuestos, comisiones futuras ni el efecto de la inflación.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Transaction History Table -->
+      <section class="card table-card" aria-label="Histórico de operaciones">
+        <div class="card-header table-header-wrap">
+          <div>
+            <h2>Histórico de operaciones</h2>
+            <p class="card-subtitle" id="tx-count-subtitle">0 operaciones mostradas</p>
+          </div>
+          <div class="table-controls">
+            <select id="tx-filter-asset" class="input-control input-sm" title="Filtrar por activo">
+              <option value="ALL">Todos los activos</option>
+            </select>
+            <select id="tx-filter-type" class="input-control input-sm" title="Filtrar por tipo">
+              <option value="ALL">Todos los tipos</option>
+              <option value="BUY">Compra (BUY)</option>
+              <option value="SELL">Venta (SELL)</option>
+              <option value="TRANSFER_IN">Transferencia entrante</option>
+              <option value="TRANSFER_OUT">Transferencia saliente</option>
+              <option value="BENEFITS_SAVEBACK">Saveback (BENEFITS_SAVEBACK)</option>
+              <option value="STOCKPERK">Stockperk (STOCKPERK)</option>
+              <option value="DIVIDEND">Dividendo (DIVIDEND)</option>
+              <option value="INTEREST_PAYMENT">Interés (INTEREST_PAYMENT)</option>
+            </select>
+            <input type="search" id="tx-search" class="input-control input-sm" placeholder="Buscar fecha, ISIN..." />
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="tx-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Tipo</th>
+                <th>Activo</th>
+                <th>Clase</th>
+                <th class="text-right">Participaciones</th>
+                <th class="text-right">Precio</th>
+                <th class="text-right">Importe</th>
+                <th class="text-right">Comisión</th>
+              </tr>
+            </thead>
+            <tbody id="tx-tbody"></tbody>
+          </table>
+        </div>
+        <div id="tx-pagination" class="table-footer hidden">
+          <span id="tx-pagination-info" class="text-muted"></span>
+          <button id="btn-tx-show-more" class="btn btn-secondary btn-sm" type="button">Mostrar más</button>
+        </div>
+      </section>
+      </div><!-- /tab-panel-overview -->
+
+      <!-- TAB 2: Target Allocation & Buy-Only Rebalancing -->
+      <div id="tab-panel-rebalance" class="tab-panel hidden">
+        <section class="card" aria-label="Rebalanceo objetivo de la cartera">
+          <div class="card-header table-header-wrap">
+            <div>
+              <h2>Rebalanceo objetivo (Target Allocation)</h2>
+              <p class="card-subtitle">Define el % objetivo por activo y calcula cómo repartir tu próxima aportación sin vender posiciones</p>
+            </div>
+            <div class="table-controls">
+              <button type="button" id="btn-rebalance-match-current" class="btn btn-ghost btn-sm" title="Copia los pesos actuales de tu cartera como punto de partida">Igualar a actual</button>
+              <button type="button" id="btn-rebalance-clear" class="btn btn-ghost btn-sm" title="Pone a 0 % todos los objetivos">Limpiar objetivos</button>
+            </div>
+          </div>
+
+          <div class="rebalance-toolbar">
+            <div class="rebalance-contrib-box">
+              <label for="rebalance-contribution-input" class="form-label">Próxima aportación (€)</label>
+              <div class="rebalance-contrib-controls">
+                <input type="number" id="rebalance-contribution-input" class="input-control sim-num-input tabular-nums" min="0" step="50" value="500" />
+                <div class="scenario-pills">
+                  <button type="button" class="btn btn-ghost btn-sm" data-rebalance-preset="250">250 €</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-rebalance-preset="500">500 €</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-rebalance-preset="1000">1.000 €</button>
+                </div>
+              </div>
+            </div>
+            <div class="rebalance-sum-box">
+              <span class="form-label">Suma de objetivos</span>
+              <div id="rebalance-sum-badge" class="rebalance-sum-badge tabular-nums">0,0 %</div>
+            </div>
+          </div>
+
+          <div id="rebalance-sum-warning" class="alert alert-warning hidden" role="status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <div id="rebalance-sum-warning-text"></div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table" id="rebalance-table">
+              <thead>
+                <tr>
+                  <th>Activo</th>
+                  <th>ISIN</th>
+                  <th class="text-right">Valor actual (€)</th>
+                  <th class="text-right">% Actual</th>
+                  <th class="text-right">% Objetivo</th>
+                  <th class="text-right">Desviación (%)</th>
+                  <th class="text-right">Desviación (€)</th>
+                  <th class="text-right">Compra recomendada (€)</th>
+                  <th class="text-right">% Tras compra</th>
+                </tr>
+              </thead>
+              <tbody id="rebalance-tbody"></tbody>
+            </table>
+          </div>
+          <p class="sim-footnote" style="margin-top:0.85rem;">
+            La sugerencia de compra reparte íntegramente tu aportación entre los activos infraponderados para acercar tu cartera al objetivo sin generar ventas ni impacto fiscal.
+          </p>
+        </section>
+      </div><!-- /tab-panel-rebalance -->
+
+      <!-- TAB 3: Fiscalidad / Ventas Cerradas (IRPF) -->
+      <div id="tab-panel-fiscal" class="tab-panel hidden">
+        <section class="card" aria-label="Resumen fiscal IRPF y ventas cerradas FIFO">
+          <div class="card-header table-header-wrap">
+            <div>
+              <h2>Resumen fiscal anual (IRPF · FIFO)</h2>
+              <p class="card-subtitle">Ganancias/pérdidas patrimoniales en ventas cerradas con criterio FIFO e ingresos pasivos del ejercicio</p>
+            </div>
+            <div class="table-controls">
+              <label for="fiscal-year-select" class="sr-only">Año fiscal</label>
+              <select id="fiscal-year-select" class="control-select" title="Seleccionar ejercicio fiscal"></select>
+            </div>
+          </div>
+
+          <div class="fiscal-kpis">
+            <div class="sim-kpi-box">
+              <span class="sim-kpi-label">Resultado patrimonial neto (FIFO)</span>
+              <strong class="sim-kpi-value tabular-nums" id="fiscal-kpi-gain">0,00 €</strong>
+              <span class="sim-kpi-sub tabular-nums" id="fiscal-kpi-gain-sub">0 ventas cerradas</span>
+            </div>
+            <div class="sim-kpi-box">
+              <span class="sim-kpi-label">Dividendos del ejercicio</span>
+              <strong class="sim-kpi-value tabular-nums" id="fiscal-kpi-div">0,00 €</strong>
+              <span class="sim-kpi-sub tabular-nums" id="fiscal-kpi-div-sub">Retención: 0,00 € · Neto: 0,00 €</span>
+            </div>
+            <div class="sim-kpi-box">
+              <span class="sim-kpi-label">Intereses de liquidez</span>
+              <strong class="sim-kpi-value tabular-nums" id="fiscal-kpi-int">0,00 €</strong>
+              <span class="sim-kpi-sub tabular-nums" id="fiscal-kpi-int-sub">Retención: 0,00 € · Neto: 0,00 €</span>
+            </div>
+            <div class="sim-kpi-box">
+              <span class="sim-kpi-label">Total ingresos pasivos</span>
+              <strong class="sim-kpi-value tabular-nums" id="fiscal-kpi-passive">0,00 €</strong>
+              <span class="sim-kpi-sub tabular-nums" id="fiscal-kpi-passive-sub">Neto tras retenciones: 0,00 €</span>
+            </div>
+          </div>
+
+          <div class="fiscal-subhead">
+            <h3>Ventas cerradas (desglose por lote FIFO)</h3>
+            <span class="text-muted tabular-nums" id="fiscal-sales-totals"></span>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table" id="fiscal-sales-table">
+              <thead>
+                <tr>
+                  <th>Fecha compra (lote)</th>
+                  <th>Fecha venta</th>
+                  <th>Activo</th>
+                  <th class="text-right">Participaciones</th>
+                  <th class="text-right">Valor adquisición (€)</th>
+                  <th class="text-right">Valor transmisión (€)</th>
+                  <th class="text-right">Resultado (€)</th>
+                </tr>
+              </thead>
+              <tbody id="fiscal-sales-tbody"></tbody>
+            </table>
+          </div>
+
+          <p class="sim-footnote" style="margin-top:1rem;">
+            Resumen meramente informativo calculado con criterio FIFO (incluyendo comisiones proporcionales de compra en el valor de adquisición y comisiones de venta en el valor de transmisión). Verifica siempre los importes finales con el informe fiscal oficial de Trade Republic y tu asesor fiscal antes de presentar el IRPF.
+          </p>
+        </section>
+      </div><!-- /tab-panel-fiscal -->
+    </div>
+  </main>
+
+  <!-- Hidden File Inputs -->
+  <input type="file" id="csv-file-input" accept=".csv,text/csv" multiple class="hidden" />
+  <input type="file" id="backup-file-input" accept=".json,application/json" class="hidden" />
+
+  <!-- Modal 1: Import CSV -->
+  <div id="modal-import" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-import-title">
+    <div class="modal-backdrop" data-close-modal="modal-import"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-import-title">Importar CSV de Trade Republic</h3>
+        <button class="btn-close" type="button" data-close-modal="modal-import" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Las operaciones se guardarán exclusivamente en el perfil activo:
+          <strong id="import-target-profile-name" class="text-accent"></strong>.
+          Los duplicados se detectan automáticamente por <code>transaction_id</code>.
+        </p>
+        <div id="modal-dropzone" class="modal-dropzone" tabindex="0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <p><strong>Arrastra tus archivos .csv aquí</strong> o haz clic para seleccionarlos</p>
+          <span class="text-muted">Puedes subir varios años a la vez (ej. 2024, 2025, 2026)</span>
+        </div>
+        <div id="import-result-box" class="import-result hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="modal-import">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Create / Rename Profile (Custom Modal) -->
+  <div id="modal-profile-form" class="modal modal-high hidden" role="dialog" aria-modal="true" aria-labelledby="profile-form-title">
+    <div class="modal-backdrop" data-close-modal="modal-profile-form"></div>
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <h3 id="profile-form-title">Nuevo perfil</h3>
+        <button class="btn-close" type="button" data-close-modal="modal-profile-form" aria-label="Cerrar">&times;</button>
+      </div>
+      <form id="profile-form" novalidate>
+        <div class="modal-body">
+          <div class="form-field">
+            <label for="profile-form-name" class="form-label">Nombre del perfil</label>
+            <input
+              type="text"
+              id="profile-form-name"
+              class="input-control"
+              placeholder="Ej. Personal, Pareja, Ahorro..."
+              maxlength="40"
+              autocomplete="off"
+              required
+            />
+            <p id="profile-form-error" class="form-error hidden" role="alert"></p>
+          </div>
+          <div class="form-field">
+            <label class="form-label">Color identificador</label>
+            <div class="color-swatches-row">
+              <div id="profile-color-swatches" class="color-swatches"></div>
+              <input type="color" id="profile-form-color" class="color-picker" value="#3b82f6" title="Elegir color personalizado" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" data-close-modal="modal-profile-form">Cancelar</button>
+          <button id="profile-form-submit" class="btn btn-primary" type="submit">Crear perfil</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 3: Settings, Profiles Manager & Backup -->
+  <div id="modal-settings" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+    <div class="modal-backdrop" data-close-modal="modal-settings"></div>
+    <div class="modal-dialog modal-dialog-lg">
+      <div class="modal-header">
+        <h3 id="modal-settings-title">Gestionar perfiles y configuración</h3>
+        <button class="btn-close" type="button" data-close-modal="modal-settings" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body settings-body">
+        <!-- Profiles Section -->
+        <section class="settings-section">
+          <div class="settings-section-head-row">
+            <div class="settings-section-head">
+              <h4>Perfiles independientes</h4>
+              <p class="text-muted">Cada perfil mantiene su cartera y transacciones totalmente aisladas.</p>
+            </div>
+            <button id="btn-new-profile-settings" class="btn btn-primary btn-sm" type="button">
+              + Nuevo perfil
+            </button>
+          </div>
+          <div id="profiles-list" class="profiles-list"></div>
+        </section>
+
+        <!-- Stock Splits Section -->
+        <section class="settings-section" id="settings-splits-section">
+          <div class="settings-section-head-row">
+            <div class="settings-section-head">
+              <h4>Splits de acciones</h4>
+              <p class="text-muted">Ajusta participaciones y precio medio en operaciones anteriores a la fecha del split sin alterar los CSV originales.</p>
+            </div>
+            <button id="btn-new-split" class="btn btn-primary btn-sm" type="button">
+              + Añadir split
+            </button>
+          </div>
+          <div id="splits-list" class="profiles-list"></div>
+        </section>
+
+        <!-- Backup Section -->
+        <section class="settings-section">
+          <div class="settings-section-head">
+            <h4>Copia de seguridad local (JSON)</h4>
+            <p class="text-muted">Exporta todos los perfiles y su histórico para guardar copia o cambiar de ordenador.</p>
+          </div>
+          <div class="backup-actions">
+            <button id="btn-export-backup" class="btn btn-secondary" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              Exportar backup (.json)
+            </button>
+            <button id="btn-restore-backup" class="btn btn-secondary" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              Restaurar backup (.json)
+            </button>
+          </div>
+        </section>
+
+        <!-- Danger Zone -->
+        <section class="settings-section settings-danger">
+          <div class="settings-section-head">
+            <h4>Opciones de borrado</h4>
+            <p class="text-muted">Todas las acciones destructivas piden confirmación previa y no se pueden deshacer.</p>
+          </div>
+          <div class="danger-actions-grid">
+            <div class="danger-row">
+              <div>
+                <strong>Borrar histórico del perfil activo</strong>
+                <p class="text-muted" id="danger-profile-desc">Elimina las operaciones del perfil activo manteniendo el perfil creado.</p>
+              </div>
+              <button id="btn-clear-profile" class="btn btn-danger btn-sm" type="button">
+                Borrar histórico
+              </button>
+            </div>
+            <div class="danger-row">
+              <div>
+                <strong>Borrar todos los datos</strong>
+                <p class="text-muted">Reseteo total de la aplicación: elimina todos los perfiles y todas las operaciones guardadas.</p>
+              </div>
+              <button id="btn-reset-all" class="btn btn-danger btn-sm" type="button">
+                Borrar todos los datos
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="modal-settings">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Add Stock Split (Custom Modal) -->
+  <div id="modal-split-form" class="modal modal-high hidden" role="dialog" aria-modal="true" aria-labelledby="split-form-title">
+    <div class="modal-backdrop" data-close-modal="modal-split-form"></div>
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <h3 id="split-form-title">Registrar split de acción</h3>
+        <button class="btn-close" type="button" data-close-modal="modal-split-form" aria-label="Cerrar">&times;</button>
+      </div>
+      <form id="split-form" novalidate>
+        <div class="modal-body">
+          <div class="form-field">
+            <label for="split-isin-select" class="form-label">Activo / ISIN</label>
+            <select id="split-isin-select" class="input-control"></select>
+          </div>
+          <div class="form-field hidden" id="split-isin-manual-group">
+            <label for="split-isin-manual" class="form-label">ISIN manual</label>
+            <input
+              type="text"
+              id="split-isin-manual"
+              class="input-control"
+              placeholder="Ej. CNE100000296"
+              maxlength="20"
+              autocomplete="off"
+            />
+          </div>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label for="split-effective-date" class="form-label">Fecha efectiva</label>
+              <input type="date" id="split-effective-date" class="input-control" required />
+            </div>
+            <div class="form-field">
+              <label for="split-factor" class="form-label">Factor (ej. 3 para 3:1)</label>
+              <input
+                type="number"
+                id="split-factor"
+                class="input-control"
+                step="any"
+                min="0.0001"
+                placeholder="Ej. 3"
+                required
+              />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="split-note" class="form-label">Nota opcional</label>
+            <input
+              type="text"
+              id="split-note"
+              class="input-control"
+              placeholder="Ej. Split 3:1 BYD"
+              maxlength="80"
+              autocomplete="off"
+            />
+          </div>
+          <p class="form-helper">
+            Las compras y ventas de este ISIN con fecha <strong>anterior</strong> a la fecha efectiva multiplicarán sus participaciones por el factor y dividirán su precio entre el factor (sin alterar el importe total invertido ni el CSV original).
+          </p>
+          <p id="split-form-error" class="form-error hidden" role="alert"></p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" data-close-modal="modal-split-form">Cancelar</button>
+          <button class="btn btn-primary" type="submit">Guardar split</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 4b: Asset Position Breakdown (Desglose de operaciones por activo) -->
+  <div id="modal-asset-detail" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="asset-detail-title">
+    <div class="modal-backdrop" data-close-modal="modal-asset-detail"></div>
+    <div class="modal-dialog modal-dialog-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="asset-detail-title">Desglose de participaciones</h3>
+          <p id="asset-detail-subtitle" class="card-subtitle"></p>
+        </div>
+        <button class="btn-close" type="button" data-close-modal="modal-asset-detail" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="asset-detail-summary" class="detail-summary-grid"></div>
+        <div id="asset-detail-alert" class="alert alert-warning hidden" role="status"></div>
+        <div class="table-responsive" style="margin:0;padding:0;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Fecha</th>
+                <th>Tipo</th>
+                <th class="text-right">Shares CSV</th>
+                <th class="text-right">Split</th>
+                <th class="text-right">Shares sumadas</th>
+                <th class="text-right">Acumulado</th>
+                <th class="text-right">Precio / Importe</th>
+              </tr>
+            </thead>
+            <tbody id="asset-detail-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="modal-asset-detail">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4c: Manual Cost Basis Adjustment (Ajuste manual de coste de adquisición) -->
+  <div id="modal-cost-adjustment" class="modal modal-high hidden" role="dialog" aria-modal="true" aria-labelledby="cost-adj-title">
+    <div class="modal-backdrop" data-close-modal="modal-cost-adjustment"></div>
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <div>
+          <h3 id="cost-adj-title">Ajustar coste de adquisición</h3>
+          <p id="cost-adj-subtitle" class="card-subtitle"></p>
+        </div>
+        <button class="btn-close" type="button" data-close-modal="modal-cost-adjustment" aria-label="Cerrar">&times;</button>
+      </div>
+      <form id="cost-adj-form" novalidate>
+        <div class="modal-body">
+          <div id="cost-adj-info" class="confirm-details"></div>
+
+          <div class="form-field">
+            <span class="form-label">¿Qué quieres sustituir?</span>
+            <div class="radio-card-group">
+              <label class="radio-option-card" for="cost-adj-mode-transfer" id="cost-adj-label-transfer">
+                <input type="radio" name="cost-adj-mode" id="cost-adj-mode-transfer" value="transfer_only" />
+                <div>
+                  <strong>Sustituir solo la fila de transferencia</strong>
+                  <span class="radio-option-desc" id="cost-adj-transfer-desc">Reemplaza el coste de la operación con <code>amount</code> vacío. Las compras posteriores en Trade Republic se seguirán sumando encima automáticamente.</span>
+                </div>
+              </label>
+
+              <label class="radio-option-card" for="cost-adj-mode-total">
+                <input type="radio" name="cost-adj-mode" id="cost-adj-mode-total" value="total_invested" />
+                <div>
+                  <strong>Sustituir el capital invertido total (€)</strong>
+                  <span class="radio-option-desc">Fija el capital invertido total de esta posición y recalcula el precio medio y la rentabilidad.</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="cost-adj-amount" class="form-label" id="cost-adj-amount-label">Coste de adquisición (€)</label>
+            <input
+              type="text"
+              inputmode="decimal"
+              id="cost-adj-amount"
+              class="input-control"
+              placeholder="Ej. 250,00"
+              autocomplete="off"
+              required
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="cost-adj-note" class="form-label">Nota opcional</label>
+            <input
+              type="text"
+              id="cost-adj-note"
+              class="input-control"
+              placeholder="Ej. Compra original en exchange externo"
+              maxlength="80"
+              autocomplete="off"
+            />
+          </div>
+
+          <p id="cost-adj-error" class="form-error hidden" role="alert"></p>
+        </div>
+        <div class="modal-footer cost-adj-footer">
+          <button id="btn-cost-adj-remove" class="btn btn-danger btn-sm hidden" type="button">Quitar ajuste</button>
+          <div class="cost-adj-footer-right">
+            <button class="btn btn-secondary" type="button" data-close-modal="modal-cost-adjustment">Cancelar</button>
+            <button class="btn btn-primary" type="submit">Guardar ajuste</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 5: Custom Confirmation Dialog (replaces window.confirm everywhere) -->
+  <div id="modal-confirm" class="modal modal-top hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <div class="modal-backdrop" id="confirm-backdrop"></div>
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <div class="confirm-header-title">
+          <span id="confirm-icon" class="confirm-icon confirm-icon-danger" aria-hidden="true">!</span>
+          <h3 id="confirm-title">Confirmar acción</h3>
+        </div>
+        <button class="btn-close" id="btn-confirm-close" type="button" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message" class="modal-desc"></p>
+        <div id="confirm-details" class="confirm-details hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-confirm-cancel" class="btn btn-secondary" type="button">Cancelar</button>
+        <button id="btn-confirm-ok" class="btn btn-danger" type="button">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Modular Application Scripts (works over file:// and HTTP) -->
+  <script src="js/storage.js"></script>
+  <script src="js/csvParser.js"></script>
+  <script src="js/finance.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/treemap.js"></script>
+  <script src="js/simulator.js"></script>
+  <script src="precios.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

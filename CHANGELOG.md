@@ -1,0 +1,76 @@
+# Changelog
+
+Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y referencia web local) se documentan en este archivo siguiendo el formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [Versionado Semántico](https://semver.org/lang/es/).
+
+---
+
+## [1.3.0] — 2026-12-31
+
+### Añadido
+- **Exposición por divisa y tipo de activo (`Resumen`):** panel minimalista con barras horizontales translúcidas que desglosa el peso real de la cartera por divisa original de cotización (`EUR`, `USD`, `HKD`…) y por tipo de activo (`ETF`, `Acciones`, `Cripto`, `Materias primas / Oro`), con clasificación editable en la ficha de cada activo y soporte para Modo Privacidad (`⌘P`).
+- **Alertas discretas locales (`UserNotifications`):** alertas de **precio objetivo en €** (subida o bajada, configurables en **Ajustes `⌘,`** y en la ficha de detalle de cada activo) y **alerta de desviación de rebalanceo** (`±%` configurable), 100 % locales y protegidas contra repeticiones en bucle.
+- **Drawdown máximo histórico y distancia al ATH:** cálculo del Drawdown máximo sobre la curva de riqueza TWR (sin distorsión por aportaciones DCA) y caída actual respecto al máximo histórico (`ATH`), mostrado como badge junto a `TWR` y `TIR (XIRR)`.
+- **Resumen y detección de conflictos antes de importar CSV:** hoja modal previa al guardado en disco que muestra transacciones nuevas, duplicadas omitidas e incidencias/filas incompletas desplegables antes de confirmar.
+- **Comprobador de actualizaciones desde GitHub Releases:** botón **Buscar actualizaciones** en **Ajustes (`⌘,`)** y en **TR Portfolio → Buscar actualizaciones…**.
+- **Capturas reales en `README.md`:** galería en `docs/screenshots/` en modo oscuro y claro con Modo Privacidad activo.
+
+---
+
+## [1.2.2] — 2026-12-31
+
+### Corregido y mejorado
+- **Resolución universal de tickers europeos en EUR (`.DE` / `.F`) vía OpenFIGI:** consulta la API pública de OpenFIGI (`GY` Xetra / `GF` Fráncfort) para resolver automáticamente cualquier ISIN (como **Alibaba `US01609W1027` → `AHLA.DE`**, `APC.DE`, `MSF.DE`, `TL0.DE`, `1ANT.DE`, `BY6.F`, `PPFB.DE`) a su cotización nativa en euros.
+- **Velas diarias reales en lugar de mensuales:** consulta explícita desde `2020-01-01` hasta hoy con `interval=1d`, evitando la degradación de `range=max` a velas mensuales en Yahoo Finance y mejorando la precisión de gráficos y TWR.
+
+---
+
+## [1.2.1] — 2026-12-31
+
+### Corregido
+- **Prioridad europea en EUR para ISINs con plaza extranjera:** corrige casos como **BYD (`CNE100000296` → `BY6.F`)** y **Physical Gold (`IE00B4ND3602` → `PPFB.DE`)** cuando Yahoo Finance solo devolvía `1211.HK` (HKD) o `PHYMF` (OTC USD).
+- **Prevención de doble conteo en splits corporativos:** evita sumar dos veces acciones gratuitas de splits/bonus entregadas como `TRANSFER_IN` sin coste (`amount = 0`, `price = 0`) en el CSV cuando ya existe el evento automático de split en Yahoo Finance.
+- **Neutralización de traspasos internos compensatorios:** ignora pares idénticos de `TRANSFER_OUT` + `TRANSFER_IN` en el mismo día con `amount = 0` (como migraciones de custodia/IBAN en Trade Republic), preservando fechas FIFO, costes históricos y transferencias externas reales (ej. traspasos cripto).
+
+---
+
+## [1.2.0] — 2026-12-31
+
+### Añadido
+- **Exportación del informe fiscal en PDF y CSV (`Fiscalidad`):** generador nativo de informes **PDF A4 multipágina** (cabecera, tarjetas KPI, tabla de ventas cerradas FIFO y resumen anual de ingresos pasivos) y exportación estructurada en **CSV** por ejercicio.
+- **Treemap / Mapa de calor en Posiciones (`Tabla | Mapa`):** treemap *squarified* nativo en SwiftUI proporcional al valor actual en EUR y coloreado por rentabilidad `%`, respetando Modo Privacidad, con tooltip al pasar el ratón y clic directo al detalle del activo.
+- **Rentabilidad ponderada por tiempo (`TWR`):** cálculo de *Time-Weighted Return* encadenando subperiodos entre flujos externos, mostrado junto a `TIR (XIRR)` en `Resumen`.
+- **Widget en la barra de menú (`MenuBarExtra`):** panel compacto y translúcido con Patrimonio total, variación diaria (`1D`), top 3 activos y acciones rápidas (activable/desactivable desde Ajustes).
+- **Sincronización opcional con iCloud Drive (`Ajustes ⌘,`):** permite guardar y leer automáticamente el archivo JSON de cartera en una carpeta personalizada mediante *security-scoped bookmark*, manteniendo `Application Support` como opción local por defecto.
+- **Icono nativo `AppIcon.icns`:** icono minimalista de macOS integrado en `TR Portfolio.app`.
+
+---
+
+## [1.1.0] — 2026-12-31
+
+### Añadido
+- **Vista de detalle por activo:** hoja modal translúcida al hacer clic en cualquier fila de `Posiciones`, con gráfico individual (`1D`–`Todo`), línea horizontal punteada del precio medio de compra e historial completo de movimientos (con splits aplicados).
+- **Comparativa contra *benchmark* en `Resumen`:** superposición normalizada de **S&P 500** (`SXR8.DE`) o **MSCI World** (`EUNL.DE`) sobre el gráfico principal.
+- **Modo Privacidad (`⌘P` + icono de ojo):** enmascara todos los importes en `•••• €` manteniendo visibles porcentajes (`%`), nombres de activos y formas de las gráficas.
+- **Atajos nativos de macOS:** `⌘1`–`⌘6` (secciones), `⌘I` (Importar CSV), `⌘R` (Actualizar precios), `⌘F` (Buscar en Posiciones), `⌘P` (Modo Privacidad) y `⇧⌘E` (Exportar backup).
+- **Actualización automática discreta al abrir:** refresco silencioso en segundo plano si los precios cacheados tienen más de 4 horas o pertenecen a un día anterior.
+
+---
+
+## [1.0.0] — 2026-12-31
+
+### Añadido
+- **Primera versión estable de la app 100 % nativa para macOS 14+ (`macos/`):** Swift + SwiftUI + Swift Charts, sin Python ni servidores externos, empaquetable como `.app` con `macos/build_app.sh`.
+- **Gestión de perfiles independientes e importación CSV de Trade Republic** (arrastrar y soltar o selector, deduplicación por `transaction_id`, soporte para transferencias cripto con `amount` vacío y opción para `BENEFITS_SAVEBACK`/`STOCKPERK`).
+- **Cotizaciones automáticas desde Yahoo Finance con conversión FX a EUR y splits automáticos.**
+- **Resumen estilo Trade Republic:** patrimonio total, gráfico interactivo `1D | 1S | 1M | YTD | 1A | Todo` en modo **Rendimiento (€)** (sin escalones DCA) y **Valor total (€)**, y **TIR anualizada (`XIRR`)**.
+- **Secciones completas:** **Posiciones** (tabla compacta ordenable por columnas + ajuste manual de coste), **Fiscalidad (IRPF · FIFO)**, **Rebalanceo objetivo**, **Simulador a 60 años**, **Dividendos e intereses** y **Exportar / Restaurar backup (`.json`)**.
+- **Integración estética nativa de macOS** con materiales translúcidos, barra lateral con vibrancy, soporte completo Claro/Oscuro y separador de miles en español desde `1.000`.
+
+---
+
+[1.3.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.3.0
+[1.2.2]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.2.2
+[1.2.1]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.2.1
+[1.2.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.2.0
+[1.1.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.1.0
+[1.0.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.0.0

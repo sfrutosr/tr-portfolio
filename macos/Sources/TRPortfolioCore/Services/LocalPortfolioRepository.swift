@@ -8,14 +8,20 @@ public struct PortfolioDatabase: Codable, Sendable {
     public var mapeos: [ActivoMapeo]
     public var ajustesCoste: [AjusteCosteManual]
     public var objetivosRebalanceo: [ObjetivoRebalanceo]
+    public var clasificacionesActivos: [ClasificacionActivoOverride]
+    public var alertasPrecio: [AlertaPrecio]
+    public var alertaRebalanceo: ConfiguracionAlertaRebalanceo
 
     public init(
-        schemaVersion: Int = 1,
+        schemaVersion: Int = 2,
         perfiles: [Perfil] = [],
         transacciones: [Transaccion] = [],
         mapeos: [ActivoMapeo] = [],
         ajustesCoste: [AjusteCosteManual] = [],
-        objetivosRebalanceo: [ObjetivoRebalanceo] = []
+        objetivosRebalanceo: [ObjetivoRebalanceo] = [],
+        clasificacionesActivos: [ClasificacionActivoOverride] = [],
+        alertasPrecio: [AlertaPrecio] = [],
+        alertaRebalanceo: ConfiguracionAlertaRebalanceo = ConfiguracionAlertaRebalanceo()
     ) {
         self.schemaVersion = schemaVersion
         self.perfiles = perfiles
@@ -23,6 +29,28 @@ public struct PortfolioDatabase: Codable, Sendable {
         self.mapeos = mapeos
         self.ajustesCoste = ajustesCoste
         self.objetivosRebalanceo = objetivosRebalanceo
+        self.clasificacionesActivos = clasificacionesActivos
+        self.alertasPrecio = alertasPrecio
+        self.alertaRebalanceo = alertaRebalanceo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, perfiles, transacciones, mapeos
+        case ajustesCoste, objetivosRebalanceo
+        case clasificacionesActivos, alertasPrecio, alertaRebalanceo
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        self.perfiles = try c.decodeIfPresent([Perfil].self, forKey: .perfiles) ?? []
+        self.transacciones = try c.decodeIfPresent([Transaccion].self, forKey: .transacciones) ?? []
+        self.mapeos = try c.decodeIfPresent([ActivoMapeo].self, forKey: .mapeos) ?? []
+        self.ajustesCoste = try c.decodeIfPresent([AjusteCosteManual].self, forKey: .ajustesCoste) ?? []
+        self.objetivosRebalanceo = try c.decodeIfPresent([ObjetivoRebalanceo].self, forKey: .objetivosRebalanceo) ?? []
+        self.clasificacionesActivos = try c.decodeIfPresent([ClasificacionActivoOverride].self, forKey: .clasificacionesActivos) ?? []
+        self.alertasPrecio = try c.decodeIfPresent([AlertaPrecio].self, forKey: .alertasPrecio) ?? []
+        self.alertaRebalanceo = try c.decodeIfPresent(ConfiguracionAlertaRebalanceo.self, forKey: .alertaRebalanceo) ?? ConfiguracionAlertaRebalanceo()
     }
 }
 

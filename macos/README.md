@@ -1,4 +1,4 @@
-# TR Portfolio — App nativa para macOS (v1.2.2)
+# TR Portfolio — App nativa para macOS (v1.3.0)
 
 Aplicación **100 % nativa para macOS 14+** escrita en **Swift, SwiftUI y Swift Charts**, sin dependencias externas, sin Python y sin servidores de terceros.
 
@@ -31,7 +31,7 @@ swift run TRPortfolioApp
 
 ---
 
-## Empaquetar como `.app` nativa (v1.2.2 Release)
+## Empaquetar como `.app` nativa (v1.3.0 Release)
 
 El script `build_app.sh` compila en modo `release`, ensambla el paquete `build/TR Portfolio.app` (con icono nativo `AppIcon.icns` y firma ad-hoc local) y genera un `.zip` listo para GitHub Releases:
 
@@ -42,15 +42,15 @@ cd macos
 
 Al terminar tendrás:
 - `macos/build/TR Portfolio.app` → arrástralo directamente a `/Applications` o ejecútalo con `open "build/TR Portfolio.app"`.
-- `macos/build/TR-Portfolio-v1.2.2-macOS.zip` → listo para subir a GitHub Releases.
+- `macos/build/TR-Portfolio-v1.3.0-macOS.zip` → listo para subir a GitHub Releases.
 
 ---
 
-## Novedades v1.2.0 y funcionalidades
+## Novedades v1.3.0 y funcionalidades
 
-- **Exportación fiscal en PDF y CSV:** genera un informe PDF A4 nativo maquetado o un CSV con las ventas cerradas FIFO y el resumen anual de dividendos e intereses desde **Fiscalidad → Exportar informe**.
-- **Treemap / Mapa de calor (`Tabla | Mapa`):** visualiza tus posiciones como un treemap squarified nativo proporcional al valor actual en EUR y coloreado por rentabilidad `%` (con tooltip, Modo Privacidad y apertura de detalle al hacer clic).
-- **Rentabilidad ponderada por tiempo (`TWR`):** badge junto a `TIR (XIRR)` en **Resumen** con tooltip comparativo para medir el rendimiento puro de tus activos independientemente del calendario de aportaciones.
-- **Widget en la barra de menú (`MenuBarExtra`):** panel compacto y translúcido con Patrimonio total, variación diaria (`1D`), top 3 activos y acciones rápidas (activable/desactivable desde Ajustes).
-- **Sincronización opcional con iCloud Drive (`Ajustes ⌘,`):** elige una carpeta personalizada (por ejemplo en iCloud Drive) mediante *security-scoped bookmark* o vuelve a almacenamiento local en cualquier momento.
-- **Todo lo de v1.0 y v1.1:** detalle por activo, comparativa contra benchmark (`S&P 500` / `MSCI World`), Modo Privacidad (`⌘P`), atajos nativos (`⌘1`–`⌘6`, `⌘I`, `⌘R`, `⌘F`, `⌘,`), auto-refresh al abrir, icono `AppIcon.icns`, resolución automática de ISINs, conversión FX a EUR, ordenación clicable, Rebalanceo objetivo, Simulador a 60 años, Dividendos y backups `.json`.
+- **Exposición por divisa y tipo de activo:** panel minimalista en **Resumen** con barras horizontales por divisa de cotización (`EUR`, `USD`, `HKD`…) y tipo de activo (`ETF`, `Acciones`, `Cripto`, `Materias primas / Oro`, editable por activo), respetando el Modo Privacidad.
+- **Alertas locales (`UserNotifications`):** alertas de precio objetivo en `€` (en Ajustes o en el detalle de cada activo) y alerta de desviación de rebalanceo (`±%`), 100 % locales y sin repeticiones en bucle.
+- **Drawdown máximo histórico y distancia al ATH:** badge discreto junto a `TWR` y `TIR (XIRR)` calculado sobre la curva TWR sin efecto DCA.
+- **Resumen y detección de conflictos antes de importar CSV:** hoja modal de confirmación previa con `X nuevas`, `Y duplicadas omitidas` y `Z errores/incompletas` desplegables.
+- **Comprobador de actualizaciones:** botón **Buscar actualizaciones** en **Ajustes (`⌘,`)** y en **TR Portfolio → Buscar actualizaciones…** conectado a GitHub Releases.
+- **Todo lo de v1.0, v1.1 y v1.2:** exportación fiscal PDF/CSV, Treemap, TWR, MenuBarExtra, iCloud Drive opcional, resolución automática EUR vía OpenFIGI + Yahoo Finance, detalle por activo, benchmark, Modo Privacidad (`⌘P`), atajos nativos, auto-refresh, icono `AppIcon.icns`, Fiscalidad FIFO, Rebalanceo, Simulador a 60 años y Dividendos.

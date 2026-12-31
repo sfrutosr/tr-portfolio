@@ -15,6 +15,9 @@ struct AssetDetailSheet: View {
 
     @ViewState private var range: HeroChartRange = .oneYear
     @ViewState private var hoveredIdx: Int?
+    @ViewState private var newAlertCondition: CondicionAlertaPrecio = .porDebajo
+    @ViewState private var newAlertPriceText: String = ""
+    @ViewState private var alertError: String?
 
     private var privacy: Bool { coordinator.privacyMode }
 
@@ -284,6 +287,9 @@ struct AssetDetailSheet: View {
                     .padding(16)
                     .trCard(cornerRadius: 14)
 
+                    // Clasificación de tipo de activo y alertas locales de precio (v1.3.0)
+                    assetTypeAndAlertsSection
+
                     // Historial de movimientos del activo
                     VStack(spacing: 0) {
                         HStack {
@@ -386,6 +392,133 @@ struct AssetDetailSheet: View {
         }
         .frame(minWidth: 740, idealWidth: 800, minHeight: 620, idealHeight: 690)
         .background(.ultraThinMaterial)
+    }
+
+    private var assetTypeAndAlertsSection: some View {
+        let currentType = coordinator.tipoExposicion(para: position)
+        let alerts = coordinator.alertasPrecio(para: position.simbolo)
+
+        return HStack(alignment: .top, spacing: 14) {
+            // Clasificación editable para el desglose de Exposición en Resumen
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Tipo de activo (Exposición)")
+                    .font(.subheadline.weight(.semibold))
+                Text("Clasificación usada en el panel de exposición de Resumen.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+                Picker("Categoría", selection: Binding(
+                    get: { currentType },
+                    set: { newType in
+                        coordinator.guardarClasificacionActivo(simbolo: position.simbolo, tipo: newType)
+                    }
+                )) {
+                    ForEach(TipoActivoExposicion.allCases) { tipo in
+                        Text(tipo.titulo).tag(tipo)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+            }
+            .frame(width: 230, alignment: .leading)
+            .padding(14)
+            .trCard(cornerRadius: 12, thin: true)
+
+            // Alertas locales de precio para este activo
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Alertas de precio", systemImage: "bell")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("Notificación local al actualizar precios")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 8) {
+                    Picker("Condición", selection: $newAlertCondition) {
+                        ForEach(CondicionAlertaPrecio.allCases) { cond in
+                            Text(cond.etiqueta).tag(cond)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 155)
+
+                    TextField("Precio (€)", text: $newAlertPriceText)
+                        .textFieldStyle(.roundedBorder)
+                        .monospacedDigit()
+                        .frame(width: 96)
+
+                    Button("Añadir") {
+                        let parsed = CSVImporter.parseNumber(newAlertPriceText)
+                        guard parsed.isFinite, parsed > 0 else {
+                            alertError = "Introduce un precio objetivo válido (> 0 €)."
+                            return
+                        }
+                        alertError = nil
+                        newAlertPriceText = ""
+                        Task {
+                            await coordinator.agregarAlertaPrecio(
+                                simbolo: position.simbolo,
+                                nombreActivo: position.nombre,
+                                condicion: newAlertCondition,
+                                precioObjetivoEur: parsed
+                            )
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+
+                if let alertError {
+                    Text(alertError)
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                }
+
+                if alerts.isEmpty {
+                    Text("Sin alertas configuradas para este activo.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(spacing: 5) {
+                        ForEach(alerts) { alert in
+                            HStack(spacing: 8) {
+                                Text("\(alert.condicion.simboloCorto) \(TRFormatters.formatEUR(alert.precioObjetivoEur))")
+                                    .font(.caption.weight(.semibold))
+                                    .monospacedDigit()
+                                if alert.disparada {
+                                    TRBadgePill(text: "Disparada", color: .orange)
+                                    Button("Re-armar") {
+                                        coordinator.rearmarAlertaPrecio(id: alert.id)
+                                    }
+                                    .buttonStyle(.link)
+                                    .font(.caption2)
+                                } else {
+                                    TRBadgePill(text: alert.activa ? "Activa" : "Pausada", color: alert.activa ? TRTheme.positive(colorScheme) : .secondary)
+                                }
+                                Spacer()
+                                Button {
+                                    coordinator.eliminarAlertaPrecio(id: alert.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Eliminar alerta")
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .trCard(cornerRadius: 12, thin: true)
+        }
     }
 
     private func miniKPI(title: String, value: String, valueColor: Color = .primary, sub: String) -> some View {

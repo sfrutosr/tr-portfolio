@@ -176,6 +176,7 @@ public struct ResumenCartera: Sendable {
     public let numeroCompras: Int
     public let xirr: XIRRResult
     public let twr: TWRResult
+    public let drawdown: DrawdownMetrics
 }
 
 /// Motor financiero base: aplicación de splits (sin mutar datos originales), FIFO y valoración.
@@ -558,6 +559,13 @@ public enum PortfolioEngine {
             incluirPerksComoInvertido: incluirPerksComoInvertido
         )
 
+        let drawdown = DrawdownEngine.computePortfolioDrawdown(
+            transacciones: sorted,
+            mapeosPorSimbolo: mapeosPorSimbolo,
+            ajustesPorSimbolo: ajustesPorSimbolo,
+            incluirPerksComoInvertido: incluirPerksComoInvertido
+        )
+
         return ResumenCartera(
             posiciones: posiciones,
             capitalInvertidoTotal: totalInvertidoGlobal,
@@ -571,7 +579,8 @@ public enum PortfolioEngine {
             totalOperaciones: normalizedTxs.count,
             numeroCompras: numeroCompras,
             xirr: xirr,
-            twr: twr
+            twr: twr,
+            drawdown: drawdown
         )
     }
 }

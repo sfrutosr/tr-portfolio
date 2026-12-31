@@ -46,6 +46,15 @@ struct TRPortfolioApp: App {
         .windowStyle(.automatic)
         .windowToolbarStyle(.unified)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Buscar actualizaciones…") {
+                    Task {
+                        await coordinator.buscarActualizaciones(mostrarHoja: true)
+                    }
+                }
+                .disabled(coordinator.isCheckingUpdates)
+            }
+
             CommandGroup(after: .newItem) {
                 Button("Importar CSV de Trade Republic…") {
                     coordinator.showImportCSVSheet = true

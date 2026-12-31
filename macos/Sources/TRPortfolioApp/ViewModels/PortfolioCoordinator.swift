@@ -72,6 +72,18 @@ final class PortfolioCoordinator {
     var showRestoreBackupSheet: Bool = false
     var focusPositionsSearchTrigger: Int = 0
 
+    // Previsualización previa a confirmar importación CSV (v1.3.0)
+    var pendingCSVPreview: CSVImportPreview?
+
+    // Comprobador de actualizaciones desde GitHub Releases (v1.3.0)
+    var isCheckingUpdates: Bool = false
+    var updateCheckOutcome: UpdateCheckOutcome?
+    var showUpdateResultSheet: Bool = false
+
+    var currentAppVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.0"
+    }
+
     private var repository: LocalPortfolioRepository
     private let yahooService = YahooFinanceService()
     private var didRunAutoRefreshCheck = false
@@ -181,52 +193,80 @@ final class PortfolioCoordinator {
         return perfil
     }
 
-    /// Importa uno o varios archivos CSV al perfil activo y resuelve automáticamente en segundo plano
-    /// cualquier ISIN o símbolo cripto que todavía no tenga un `ActivoMapeo` guardado.
-    func importarCSVs(urls: [URL], perfil: Perfil) async {
+    /// Analiza uno o varios archivos CSV frente al perfil activo **sin modificar la base de datos**
+    /// y prepara el resumen para que el usuario confirme antes de guardar.
+    func prepararPrevisualizacionCSVs(urls: [URL], perfil: Perfil) {
         guard !urls.isEmpty else { return }
         errorMessage = nil
-        isWorking = true
-        statusMessage = "Importando archivos CSV..."
 
-        var totalInsertadas = 0
-        var totalDuplicadas = 0
-        var pendientesMap: [String: String] = [:]
+        var files: [(fileName: String, csvText: String)] = []
+        var readIssues: [CSVRowIssue] = []
 
         for url in urls {
             let needsStop = url.startAccessingSecurityScopedResource()
             defer {
                 if needsStop { url.stopAccessingSecurityScopedResource() }
             }
-
             do {
                 let text = try String(contentsOf: url, encoding: .utf8)
-                let summary = try CSVImporter.importIntoDatabase(
-                    csvText: text,
-                    perfilID: perfil.id,
-                    database: &database
-                )
-                totalInsertadas += summary.insertadas
-                totalDuplicadas += summary.duplicadas
-                for sym in summary.simbolosSinMapeo {
-                    pendientesMap[sym] = summary.nombresPorSimbolo[sym] ?? sym
-                }
+                files.append((url.lastPathComponent, text))
             } catch {
-                errorMessage = "Error al importar \(url.lastPathComponent): \(error.localizedDescription)"
+                readIssues.append(CSVRowIssue(
+                    fileName: url.lastPathComponent,
+                    lineNumber: 1,
+                    reason: "No se pudo leer el archivo UTF-8: \(error.localizedDescription)",
+                    rawSummary: url.lastPathComponent
+                ))
             }
         }
 
+        let basePreview = CSVImporter.previewImport(files: files, perfilID: perfil.id, database: database)
+        if readIssues.isEmpty {
+            pendingCSVPreview = basePreview
+        } else {
+            pendingCSVPreview = CSVImportPreview(
+                fileNames: urls.map(\.lastPathComponent),
+                nuevasTransacciones: basePreview.nuevasTransacciones,
+                duplicadasOmitidas: basePreview.duplicadasOmitidas,
+                filasNoInversionOmitidas: basePreview.filasNoInversionOmitidas,
+                incidencias: readIssues + basePreview.incidencias,
+                simbolosSinMapeo: basePreview.simbolosSinMapeo,
+                nombresPorSimbolo: basePreview.nombresPorSimbolo
+            )
+        }
+    }
+
+    /// Confirma la previsualización activa, guarda las nuevas transacciones y resuelve los tickers nuevos.
+    func confirmarImportacionCSV(perfil: Perfil) async {
+        guard let preview = pendingCSVPreview else { return }
+        pendingCSVPreview = nil
+        errorMessage = nil
+        isWorking = true
+        statusMessage = "Guardando \(preview.nuevasTransacciones.count) operaciones nuevas..."
+
+        let summary = CSVImporter.commitPreview(preview, perfilID: perfil.id, database: &database)
         persist()
 
-        let simbolosPendientes = pendientesMap.keys.sorted()
-        if !simbolosPendientes.isEmpty {
-            await resolverYGuardarActivos(simbolos: simbolosPendientes, nombres: pendientesMap)
+        if !summary.simbolosSinMapeo.isEmpty {
+            await resolverYGuardarActivos(
+                simbolos: summary.simbolosSinMapeo,
+                nombres: summary.nombresPorSimbolo
+            )
         }
 
         if errorMessage == nil {
-            statusMessage = "Importación lista: +\(totalInsertadas) operaciones (\(totalDuplicadas) duplicadas)"
+            statusMessage = "Importación lista: +\(summary.insertadas) nuevas (\(summary.duplicadas) duplicadas omitidas)"
         }
         isWorking = false
+    }
+
+    func cancelarImportacionCSV() {
+        pendingCSVPreview = nil
+    }
+
+    /// Importa directamente uno o varios archivos CSV al perfil activo (mantenido como respaldo programático).
+    func importarCSVs(urls: [URL], perfil: Perfil) async {
+        prepararPrevisualizacionCSVs(urls: urls, perfil: perfil)
     }
 
     /// Resuelve automáticamente los ISINs/símbolos sin caché en `ActivoMapeo` y descarga su precio en EUR.
@@ -472,12 +512,198 @@ final class PortfolioCoordinator {
 
         persist()
         ultimaActualizacionPrecios = Date()
+        await evaluarAlertasLocales(perfil: perfil ?? activeProfile)
         if !silencioso {
             let userTotal = database.mapeos.filter { !$0.simbolo.hasPrefix("__BENCH_") }.count
             let fxNote = convertidosFX > 0 ? " · \(convertidosFX) con conversión FX a EUR" : ""
             statusMessage = "Precios actualizados (\(actualizados)/\(userTotal) activos\(fxNote))"
         }
         isWorking = false
+    }
+
+    // MARK: - Exposición por Divisa y Tipo de Activo (v1.3.0)
+
+    func clasificacionesActivosPorSimbolo() -> [String: TipoActivoExposicion] {
+        var out: [String: TipoActivoExposicion] = [:]
+        for ov in database.clasificacionesActivos {
+            out[ov.simbolo.uppercased()] = ov.tipo
+        }
+        return out
+    }
+
+    func tipoExposicion(para pos: PosicionAgregada) -> TipoActivoExposicion {
+        ExposureEngine.classifyAssetType(
+            simbolo: pos.simbolo,
+            nombre: pos.nombre,
+            claseActivo: pos.claseActivo,
+            override: clasificacionesActivosPorSimbolo()[pos.simbolo.uppercased()]
+        )
+    }
+
+    func guardarClasificacionActivo(simbolo: String, tipo: TipoActivoExposicion) {
+        let sym = simbolo.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !sym.isEmpty else { return }
+        database.clasificacionesActivos.removeAll { $0.simbolo.uppercased() == sym }
+        database.clasificacionesActivos.append(ClasificacionActivoOverride(simbolo: sym, tipo: tipo))
+        persist()
+    }
+
+    func limpiarClasificacionActivo(simbolo: String) {
+        let sym = simbolo.uppercased()
+        database.clasificacionesActivos.removeAll { $0.simbolo.uppercased() == sym }
+        persist()
+    }
+
+    func calcularExposicion(resumen: ResumenCartera) -> PortfolioExposure {
+        ExposureEngine.computeExposure(
+            posiciones: resumen.posiciones,
+            overrides: clasificacionesActivosPorSimbolo()
+        )
+    }
+
+    // MARK: - Alertas Locales de Precio y Rebalanceo (UserNotifications, v1.3.0)
+
+    var alertasPrecio: [AlertaPrecio] {
+        database.alertasPrecio
+    }
+
+    var alertaRebalanceo: ConfiguracionAlertaRebalanceo {
+        database.alertaRebalanceo
+    }
+
+    func alertasPrecio(para simbolo: String) -> [AlertaPrecio] {
+        let sym = simbolo.uppercased()
+        return database.alertasPrecio.filter { $0.simbolo.uppercased() == sym }
+    }
+
+    func agregarAlertaPrecio(
+        simbolo: String,
+        nombreActivo: String,
+        condicion: CondicionAlertaPrecio,
+        precioObjetivoEur: Double
+    ) async {
+        guard precioObjetivoEur.isFinite, precioObjetivoEur > 0 else { return }
+        _ = await LocalNotificationService.shared.requestAuthorizationIfNeeded()
+        let alerta = AlertaPrecio(
+            simbolo: simbolo,
+            nombreActivo: nombreActivo,
+            condicion: condicion,
+            precioObjetivoEur: precioObjetivoEur,
+            activa: true,
+            disparada: false
+        )
+        database.alertasPrecio.append(alerta)
+        persist()
+        statusMessage = "Alerta creada para \(nombreActivo): \(condicion.simboloCorto) \(TRFormatters.formatEUR(precioObjetivoEur))"
+    }
+
+    func alternarAlertaPrecio(id: UUID) async {
+        guard let idx = database.alertasPrecio.firstIndex(where: { $0.id == id }) else { return }
+        database.alertasPrecio[idx].activa.toggle()
+        if database.alertasPrecio[idx].activa {
+            database.alertasPrecio[idx].disparada = false
+            _ = await LocalNotificationService.shared.requestAuthorizationIfNeeded()
+        }
+        persist()
+    }
+
+    func rearmarAlertaPrecio(id: UUID) {
+        guard let idx = database.alertasPrecio.firstIndex(where: { $0.id == id }) else { return }
+        database.alertasPrecio[idx].disparada = false
+        database.alertasPrecio[idx].activa = true
+        persist()
+    }
+
+    func eliminarAlertaPrecio(id: UUID) {
+        database.alertasPrecio.removeAll { $0.id == id }
+        persist()
+    }
+
+    func actualizarAlertaRebalanceo(activa: Bool, umbralPct: Double) async {
+        if activa {
+            _ = await LocalNotificationService.shared.requestAuthorizationIfNeeded()
+        }
+        database.alertaRebalanceo.activa = activa
+        database.alertaRebalanceo.umbralDesviacionPct = min(50, max(0.5, umbralPct))
+        persist()
+    }
+
+    /// Evalúa alertas de precio y de desviación de rebalanceo tras actualizar cotizaciones,
+    /// marcándolas como disparadas (precio) o con enfriamiento de 24 h (rebalanceo) para evitar bucles.
+    func evaluarAlertasLocales(perfil: Perfil?) async {
+        let now = Date()
+        var changed = false
+
+        // 1. Alertas de precio
+        for idx in database.alertasPrecio.indices {
+            let alert = database.alertasPrecio[idx]
+            guard alert.activa && !alert.disparada else { continue }
+            guard let m = mapeo(para: alert.simbolo), let currentPrice = m.precioEfectivo else { continue }
+
+            let triggered: Bool
+            switch alert.condicion {
+            case .porEncima:
+                triggered = currentPrice >= alert.precioObjetivoEur
+            case .porDebajo:
+                triggered = currentPrice <= alert.precioObjetivoEur
+            }
+
+            if triggered {
+                database.alertasPrecio[idx].disparada = true
+                database.alertasPrecio[idx].ultimaNotificacion = now
+                changed = true
+
+                await LocalNotificationService.shared.post(
+                    identifier: "price-alert-\(alert.id.uuidString)",
+                    title: "Alerta de precio · \(alert.nombreActivo)",
+                    subtitle: "\(alert.condicion.etiqueta) \(TRFormatters.formatEUR(alert.precioObjetivoEur))",
+                    body: "Cotización actual: \(TRFormatters.formatEUR(currentPrice)) (\(m.tickerYahoo))."
+                )
+            }
+        }
+
+        // 2. Alertas de desviación de rebalanceo (cooldown 24 h por símbolo)
+        if database.alertaRebalanceo.activa, let perfil {
+            let resumen = calcularResumen(perfil: perfil)
+            let plan = calcularPlanRebalanceo(perfil: perfil, resumen: resumen, nuevaAportacion: 0)
+            let threshold = database.alertaRebalanceo.umbralDesviacionPct
+            let cooldownSeconds: TimeInterval = 24 * 3600
+
+            for row in plan.rows where row.pesoObjetivoPct > 0 && abs(row.desviacionPct) >= threshold {
+                let sym = row.simbolo.uppercased()
+                if let lastSent = database.alertaRebalanceo.ultimaNotificacionPorSimbolo[sym],
+                   now.timeIntervalSince(lastSent) < cooldownSeconds {
+                    continue
+                }
+                database.alertaRebalanceo.ultimaNotificacionPorSimbolo[sym] = now
+                changed = true
+
+                let dir = row.desviacionPct > 0 ? "sobreponderado" : "infraponderado"
+                await LocalNotificationService.shared.post(
+                    identifier: "rebalance-alert-\(sym)",
+                    title: "Desviación de rebalanceo · \(row.nombre)",
+                    subtitle: "Desviación \(TRFormatters.formatPercent(row.desviacionPct, signed: true)) (umbral ±\(TRFormatters.formatPercent(threshold)))",
+                    body: "Actual: \(TRFormatters.formatPercent(row.pesoActualPct)) vs objetivo \(TRFormatters.formatPercent(row.pesoObjetivoPct)) (\(dir))."
+                )
+            }
+        }
+
+        if changed {
+            persist()
+        }
+    }
+
+    // MARK: - Comprobador de Actualizaciones desde GitHub Releases (v1.3.0)
+
+    func buscarActualizaciones(mostrarHoja: Bool = true) async {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+        let outcome = await GitHubUpdateChecker.checkLatestRelease(currentVersion: currentAppVersion)
+        updateCheckOutcome = outcome
+        isCheckingUpdates = false
+        if mostrarHoja {
+            showUpdateResultSheet = true
+        }
     }
 
     private func upsertMapeo(_ mapeo: ActivoMapeo) {

@@ -135,8 +135,17 @@ struct MainWindowView: View {
                     Divider()
 
                     SettingsLink {
-                        Label("Ajustes (iCloud y barra de menú)…", systemImage: "gearshape")
+                        Label("Ajustes (iCloud, alertas y barra de menú)…", systemImage: "gearshape")
                     }
+
+                    Button {
+                        Task {
+                            await coordinator.buscarActualizaciones(mostrarHoja: true)
+                        }
+                    } label: {
+                        Label("Buscar actualizaciones…", systemImage: "arrow.down.circle")
+                    }
+                    .disabled(coordinator.isCheckingUpdates)
                 } label: {
                     Label("Más", systemImage: "ellipsis.circle")
                 }
@@ -152,9 +161,7 @@ struct MainWindowView: View {
             guard let perfil = activeProfile else { return }
             switch result {
             case .success(let urls):
-                Task {
-                    await coordinator.importarCSVs(urls: urls, perfil: perfil)
-                }
+                coordinator.prepararPrevisualizacionCSVs(urls: urls, perfil: perfil)
             case .failure(let error):
                 coordinator.errorMessage = error.localizedDescription
             }
@@ -201,6 +208,34 @@ struct MainWindowView: View {
             CreateProfileSheet { nombre in
                 _ = coordinator.crearPerfil(nombre: nombre)
             }
+        }
+        .sheet(item: $bindableCoordinator.pendingCSVPreview) { preview in
+            if let perfil = activeProfile {
+                CSVImportPreviewSheet(
+                    perfilNombre: perfil.nombre,
+                    preview: preview,
+                    onConfirm: {
+                        Task {
+                            await coordinator.confirmarImportacionCSV(perfil: perfil)
+                        }
+                    },
+                    onCancel: {
+                        coordinator.cancelarImportacionCSV()
+                    }
+                )
+            }
+        }
+        .sheet(isPresented: $bindableCoordinator.showUpdateResultSheet) {
+            UpdateCheckSheet(
+                currentVersion: coordinator.currentAppVersion,
+                outcome: coordinator.updateCheckOutcome,
+                isChecking: coordinator.isCheckingUpdates,
+                onRetry: {
+                    Task {
+                        await coordinator.buscarActualizaciones(mostrarHoja: true)
+                    }
+                }
+            )
         }
         .task {
             await coordinator.triggerAutoRefreshIfNeeded()
@@ -371,7 +406,9 @@ struct MainWindowView: View {
                 }
             }
             if !urls.isEmpty {
-                await coordinator.importarCSVs(urls: urls, perfil: perfil)
+                await MainActor.run {
+                    coordinator.prepararPrevisualizacionCSVs(urls: urls, perfil: perfil)
+                }
             }
         }
         return true

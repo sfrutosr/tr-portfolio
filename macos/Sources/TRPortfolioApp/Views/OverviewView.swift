@@ -74,6 +74,7 @@ struct OverviewView: View {
                     heroCard
                     quickControlsBar
                     secondaryKPIGrid
+                    exposureSection
                 }
             }
             .padding(24)
@@ -175,6 +176,7 @@ struct OverviewView: View {
                         .monospacedDigit()
 
                     HStack(spacing: 6) {
+                        drawdownBadgeView
                         twrBadgeView
                         xirrBadgeView
                     }
@@ -314,6 +316,39 @@ struct OverviewView: View {
                 verticalPadding: 4
             )
             .help("Se necesitan al menos 30 días de histórico para anualizar la rentabilidad (XIRR).")
+        }
+    }
+
+    @ViewBuilder
+    private var drawdownBadgeView: some View {
+        let dd = resumen.drawdown
+        if dd.hasData, let maxDD = dd.maxDrawdownPct, maxDD.isFinite {
+            let curDD = dd.currentDrawdownPct ?? 0
+            let statusPart = dd.isAtAllTimeHigh
+                ? "ATH"
+                : "Actual \(TRFormatters.formatPercent(curDD))"
+            let badgeText = "Max DD: \(TRFormatters.formatPercent(maxDD)) · \(statusPart)"
+            let badgeColor: Color = dd.isAtAllTimeHigh
+                ? TRTheme.positive(colorScheme)
+                : (abs(curDD) >= 10.0 ? TRTheme.negative(colorScheme) : .orange)
+            let rangeInfo: String = {
+                if let p = dd.peakDateISO, let t = dd.troughDateISO {
+                    return " (pico \(TRFormatters.formatISODateToES(p)) → valle \(TRFormatters.formatISODateToES(t)))"
+                }
+                return ""
+            }()
+            let recoveryInfo = dd.isAtAllTimeHigh
+                ? "Tu cartera está actualmente en máximos históricos (ATH)."
+                : "Caída actual desde el máximo histórico (ATH): \(TRFormatters.formatPercent(curDD))."
+
+            TRBadgePill(
+                text: badgeText,
+                color: badgeColor,
+                font: .caption.weight(.semibold),
+                horizontalPadding: 10,
+                verticalPadding: 4
+            )
+            .help("Drawdown máximo histórico: \(TRFormatters.formatPercent(maxDD))\(rangeInfo) calculado sobre la curva TWR sin efecto DCA. \(recoveryInfo)")
         }
     }
 
@@ -568,6 +603,113 @@ struct OverviewView: View {
             kpiCard(title: "Dividendos cobrados", value: TRFormatters.formatEUR(resumen.dividendosTotales, privacy: privacy))
             kpiCard(title: "Intereses de liquidez", value: TRFormatters.formatEUR(resumen.interesesTotales, privacy: privacy))
             kpiCard(title: "Activos valorados", value: "\(resumen.activosConPrecio) / \(resumen.posiciones.count)")
+        }
+    }
+
+    // MARK: - Exposición por Divisa y Tipo de Activo (v1.3.0)
+
+    @ViewBuilder
+    private var exposureSection: some View {
+        let exposure = coordinator.calcularExposicion(resumen: resumen)
+        if !exposure.byCurrency.isEmpty || !exposure.byAssetType.isEmpty {
+            HStack(alignment: .top, spacing: 14) {
+                exposureCard(
+                    title: "Exposición por divisa de cotización",
+                    subtitle: "Divisa original detectada en mercado",
+                    slices: exposure.byCurrency,
+                    palette: currencyBarColor(for:)
+                )
+
+                exposureCard(
+                    title: "Exposición por tipo de activo",
+                    subtitle: "Clasificación automática (editable en detalle de activo)",
+                    slices: exposure.byAssetType,
+                    palette: assetTypeBarColor(for:)
+                )
+            }
+        }
+    }
+
+    private func exposureCard(
+        title: String,
+        subtitle: String,
+        slices: [ExposureSlice],
+        palette: @escaping (String) -> Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 10) {
+                ForEach(slices) { slice in
+                    let barColor = palette(slice.id)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(barColor)
+                                    .frame(width: 7, height: 7)
+                                Text(slice.label)
+                                    .font(.caption.weight(.semibold))
+                                Text("(\(slice.assetCount))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                            Spacer()
+                            Text(TRFormatters.formatEUR(slice.amountEur, privacy: privacy))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                            Text(TRFormatters.formatPercent(slice.percentage))
+                                .font(.caption.weight(.bold))
+                                .monospacedDigit()
+                                .frame(width: 54, alignment: .trailing)
+                        }
+
+                        GeometryReader { geo in
+                            let ratio = min(1.0, max(0.02, slice.percentage / 100.0))
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.primary.opacity(0.07))
+                                Capsule()
+                                    .fill(barColor.opacity(colorScheme == .dark ? 0.85 : 0.82))
+                                    .frame(width: geo.size.width * ratio)
+                            }
+                        }
+                        .frame(height: 6)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .trCard(cornerRadius: 14, thin: true)
+    }
+
+    private func currencyBarColor(for currency: String) -> Color {
+        switch currency.uppercased() {
+        case "EUR": return TRTheme.positive(colorScheme)
+        case "USD": return .blue
+        case "HKD": return .orange
+        case "GBP": return .purple
+        case "CHF": return .teal
+        default: return .secondary
+        }
+    }
+
+    private func assetTypeBarColor(for typeRaw: String) -> Color {
+        switch typeRaw {
+        case TipoActivoExposicion.etf.rawValue: return TRTheme.positive(colorScheme)
+        case TipoActivoExposicion.acciones.rawValue: return .blue
+        case TipoActivoExposicion.cripto.rawValue: return .orange
+        case TipoActivoExposicion.materiasPrimas.rawValue: return .yellow
+        default: return .secondary
         }
     }
 

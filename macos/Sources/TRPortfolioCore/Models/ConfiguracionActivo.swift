@@ -52,3 +52,99 @@ public struct ObjetivoRebalanceo: Identifiable, Codable, Hashable, Sendable {
         self.porcentajeObjetivo = min(100, max(0, porcentajeObjetivo))
     }
 }
+
+/// Categoría de exposición para el desglose por tipo de activo en Resumen.
+public enum TipoActivoExposicion: String, CaseIterable, Identifiable, Codable, Hashable, Sendable {
+    case etf = "ETF"
+    case acciones = "Acciones"
+    case cripto = "Cripto"
+    case materiasPrimas = "Materias primas / Oro"
+
+    public var id: String { rawValue }
+    public var titulo: String { rawValue }
+}
+
+/// Clasificación manual opcional del tipo de activo para un símbolo/ISIN concreto.
+public struct ClasificacionActivoOverride: Identifiable, Codable, Hashable, Sendable {
+    public var id: String { simbolo }
+    public let simbolo: String
+    public var tipo: TipoActivoExposicion
+
+    public init(simbolo: String, tipo: TipoActivoExposicion) {
+        self.simbolo = simbolo.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        self.tipo = tipo
+    }
+}
+
+/// Condición de disparo para una alerta local de precio.
+public enum CondicionAlertaPrecio: String, CaseIterable, Identifiable, Codable, Hashable, Sendable {
+    case porEncima = "above"
+    case porDebajo = "below"
+
+    public var id: String { rawValue }
+
+    public var etiqueta: String {
+        switch self {
+        case .porEncima: return "Sube por encima de"
+        case .porDebajo: return "Baja por debajo de"
+        }
+    }
+
+    public var simboloCorto: String {
+        switch self {
+        case .porEncima: return "≥"
+        case .porDebajo: return "≤"
+        }
+    }
+}
+
+/// Alerta local de precio en EUR evaluada automáticamente al actualizar cotizaciones.
+public struct AlertaPrecio: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public let simbolo: String
+    public var nombreActivo: String
+    public var condicion: CondicionAlertaPrecio
+    public var precioObjetivoEur: Double
+    public var activa: Bool
+    public var disparada: Bool
+    public var ultimaNotificacion: Date?
+
+    public init(
+        id: UUID = UUID(),
+        simbolo: String,
+        nombreActivo: String,
+        condicion: CondicionAlertaPrecio,
+        precioObjetivoEur: Double,
+        activa: Bool = true,
+        disparada: Bool = false,
+        ultimaNotificacion: Date? = nil
+    ) {
+        self.id = id
+        self.simbolo = simbolo.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        self.nombreActivo = nombreActivo
+        self.condicion = condicion
+        self.precioObjetivoEur = max(0, precioObjetivoEur)
+        self.activa = activa
+        self.disparada = disparada
+        self.ultimaNotificacion = ultimaNotificacion
+    }
+}
+
+/// Configuración de alertas locales por desviación de rebalanceo (*Target Allocation*).
+public struct ConfiguracionAlertaRebalanceo: Codable, Hashable, Sendable {
+    public var activa: Bool
+    /// Umbral porcentual de desviación absoluta (ej. `5.0` = `±5 %`).
+    public var umbralDesviacionPct: Double
+    /// Registro del último aviso por símbolo para evitar notificaciones repetidas en bucle (cooldown 24 h).
+    public var ultimaNotificacionPorSimbolo: [String: Date]
+
+    public init(
+        activa: Bool = false,
+        umbralDesviacionPct: Double = 5.0,
+        ultimaNotificacionPorSimbolo: [String: Date] = [:]
+    ) {
+        self.activa = activa
+        self.umbralDesviacionPct = min(50, max(0.5, umbralDesviacionPct))
+        self.ultimaNotificacionPorSimbolo = ultimaNotificacionPorSimbolo
+    }
+}

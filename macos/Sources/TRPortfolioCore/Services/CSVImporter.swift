@@ -18,6 +18,23 @@ public struct ParsedCSVTransaction: Hashable, Sendable {
     public let moneda: String
 }
 
+/// Fila con error o incompleta detectada durante la previsualización de un CSV.
+public struct CSVRowIssue: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let fileName: String
+    public let lineNumber: Int
+    public let reason: String
+    public let rawSummary: String
+
+    public init(fileName: String, lineNumber: Int, reason: String, rawSummary: String) {
+        self.id = "\(fileName)#\(lineNumber)#\(reason)"
+        self.fileName = fileName
+        self.lineNumber = lineNumber
+        self.reason = reason
+        self.rawSummary = rawSummary
+    }
+}
+
 /// Resultado puro del parseo de un CSV (sin efectos secundarios en base de datos).
 public struct CSVParseResult: Sendable {
     public let transacciones: [ParsedCSVTransaction]
@@ -25,6 +42,37 @@ public struct CSVParseResult: Sendable {
     public let filasIgnoradas: Int
     public let duplicadosInternos: Int
     public let simbolosInversionUnicos: [String]
+    public let incidencias: [CSVRowIssue]
+}
+
+/// Resumen previo a confirmar la importación de uno o varios archivos CSV (sin mutar la base de datos).
+public struct CSVImportPreview: Identifiable, Sendable {
+    public let id = UUID()
+    public let fileNames: [String]
+    public let nuevasTransacciones: [ParsedCSVTransaction]
+    public let duplicadasOmitidas: Int
+    public let filasNoInversionOmitidas: Int
+    public let incidencias: [CSVRowIssue]
+    public let simbolosSinMapeo: [String]
+    public let nombresPorSimbolo: [String: String]
+
+    public init(
+        fileNames: [String],
+        nuevasTransacciones: [ParsedCSVTransaction],
+        duplicadasOmitidas: Int,
+        filasNoInversionOmitidas: Int,
+        incidencias: [CSVRowIssue],
+        simbolosSinMapeo: [String],
+        nombresPorSimbolo: [String: String]
+    ) {
+        self.fileNames = fileNames
+        self.nuevasTransacciones = nuevasTransacciones
+        self.duplicadasOmitidas = duplicadasOmitidas
+        self.filasNoInversionOmitidas = filasNoInversionOmitidas
+        self.incidencias = incidencias
+        self.simbolosSinMapeo = simbolosSinMapeo
+        self.nombresPorSimbolo = nombresPorSimbolo
+    }
 }
 
 /// Resultado de importar un CSV en SwiftData para un perfil concreto.
@@ -220,7 +268,7 @@ public enum CSVImporter {
     }
 
     /// Parsea un texto CSV de Trade Republic de forma pura (sin depender de SwiftData).
-    public static func parse(csvText: String) throws -> CSVParseResult {
+    public static func parse(csvText: String, fileName: String = "archivo.csv") throws -> CSVParseResult {
         let rows = parseCSVRows(csvText)
         guard rows.count >= 2 else { throw CSVImportError.archivoVacio }
 
@@ -244,9 +292,11 @@ public enum CSVImporter {
         var ignoredCount = 0
         var internalDups = 0
         var investmentSymbols: Set<String> = []
+        var issues: [CSVRowIssue] = []
 
         for rowIdx in 1..<rows.count {
             let row = rows[rowIdx]
+            let lineNum = rowIdx + 1
             let txId = field(row, "transaction_id")
             let dateRaw = field(row, "date")
             let category = field(row, "category").uppercased()
@@ -270,6 +320,11 @@ public enum CSVImporter {
             let assetClass = rawAssetClass.isEmpty
                 ? (rawType == "INTEREST_PAYMENT" ? "CASH" : "OTHER")
                 : rawAssetClass
+            let nameField = field(row, "name")
+
+            let summarySnippet = [dateRaw, rawType.isEmpty ? category : rawType, symbol, nameField]
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
 
             let resolvedType: TipoTransaccion
             if category == "TRADING" && rawType == "BUY" {
@@ -299,10 +354,37 @@ public enum CSVImporter {
 
             guard let dateInfo = parseDate(dateRaw) else {
                 ignoredCount += 1
+                issues.append(CSVRowIssue(
+                    fileName: fileName,
+                    lineNumber: lineNum,
+                    reason: "Fecha ausente o con formato no reconocido",
+                    rawSummary: summarySnippet.isEmpty ? "Fila \(lineNum)" : summarySnippet
+                ))
                 continue
             }
 
-            let nameField = field(row, "name")
+            // Detectar filas de inversión incompletas (ej. BUY/SELL sin símbolo o sin participaciones ni importe)
+            if (resolvedType == .buy || resolvedType == .sell) && symbol.isEmpty {
+                ignoredCount += 1
+                issues.append(CSVRowIssue(
+                    fileName: fileName,
+                    lineNumber: lineNum,
+                    reason: "Operación \(resolvedType.rawValue) sin ISIN ni símbolo",
+                    rawSummary: summarySnippet
+                ))
+                continue
+            }
+            if (resolvedType == .buy || resolvedType == .sell) && abs(rawShares) < 1e-10 && abs(rawAmount) < 1e-10 {
+                ignoredCount += 1
+                issues.append(CSVRowIssue(
+                    fileName: fileName,
+                    lineNumber: lineNum,
+                    reason: "Operación \(resolvedType.rawValue) con 0 títulos y 0 € de importe",
+                    rawSummary: summarySnippet
+                ))
+                continue
+            }
+
             let name = !nameField.isEmpty
                 ? nameField
                 : (resolvedType == .interestPayment ? "Intereses de liquidez" : (symbol.isEmpty ? "Activo" : symbol))
@@ -353,7 +435,138 @@ public enum CSVImporter {
             totalFilasLeidas: rows.count - 1,
             filasIgnoradas: ignoredCount,
             duplicadosInternos: internalDups,
-            simbolosInversionUnicos: investmentSymbols.sorted()
+            simbolosInversionUnicos: investmentSymbols.sorted(),
+            incidencias: issues
+        )
+    }
+
+    /// Analiza uno o varios archivos CSV frente a la base de datos actual **sin modificarla**,
+    /// devolviendo un resumen detallado de nuevas operaciones, duplicadas e incidencias para confirmación del usuario.
+    public static func previewImport(
+        files: [(fileName: String, csvText: String)],
+        perfilID: UUID,
+        database: PortfolioDatabase
+    ) -> CSVImportPreview {
+        var existingHashes = Set(
+            database.transacciones
+                .filter { $0.perfilID == perfilID }
+                .map { $0.hashUnico }
+        )
+
+        var newTxs: [ParsedCSVTransaction] = []
+        var totalDups = 0
+        var totalNonInvestment = 0
+        var allIssues: [CSVRowIssue] = []
+        var namesBySymbol: [String: String] = [:]
+        var allSymbols = Set<String>()
+
+        for file in files {
+            do {
+                let parsed = try parse(csvText: file.csvText, fileName: file.fileName)
+                totalDups += parsed.duplicadosInternos
+                totalNonInvestment += max(0, parsed.filasIgnoradas - parsed.incidencias.count)
+                allIssues.append(contentsOf: parsed.incidencias)
+
+                for item in parsed.transacciones {
+                    if !item.simbolo.isEmpty && namesBySymbol[item.simbolo] == nil {
+                        namesBySymbol[item.simbolo] = item.nombre
+                    }
+                    let scopedHash = "\(perfilID.uuidString)|\(item.baseHash)"
+                    if existingHashes.contains(scopedHash) {
+                        totalDups += 1
+                        continue
+                    }
+                    existingHashes.insert(scopedHash)
+                    newTxs.append(item)
+                    if !item.simbolo.isEmpty && item.tipo != .interestPayment {
+                        allSymbols.insert(item.simbolo)
+                    }
+                }
+            } catch {
+                allIssues.append(CSVRowIssue(
+                    fileName: file.fileName,
+                    lineNumber: 1,
+                    reason: error.localizedDescription,
+                    rawSummary: file.fileName
+                ))
+            }
+        }
+
+        let validMappedSymbols = Set(
+            database.mapeos
+                .filter { !$0.tickerYahoo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .map { $0.simbolo.uppercased() }
+        )
+        let unresolved = allSymbols.filter { !validMappedSymbols.contains($0) }.sorted()
+
+        return CSVImportPreview(
+            fileNames: files.map(\.fileName),
+            nuevasTransacciones: newTxs,
+            duplicadasOmitidas: totalDups,
+            filasNoInversionOmitidas: totalNonInvestment,
+            incidencias: allIssues,
+            simbolosSinMapeo: unresolved,
+            nombresPorSimbolo: namesBySymbol
+        )
+    }
+
+    /// Confirma y guarda en `PortfolioDatabase` las transacciones previamente validadas en `CSVImportPreview`.
+    public static func commitPreview(
+        _ preview: CSVImportPreview,
+        perfilID: UUID,
+        database: inout PortfolioDatabase
+    ) -> CSVImportSummary {
+        var existingHashes = Set(
+            database.transacciones
+                .filter { $0.perfilID == perfilID }
+                .map { $0.hashUnico }
+        )
+
+        var inserted = 0
+        var duplicated = preview.duplicadasOmitidas
+
+        for item in preview.nuevasTransacciones {
+            let scopedHash = "\(perfilID.uuidString)|\(item.baseHash)"
+            if existingHashes.contains(scopedHash) {
+                duplicated += 1
+                continue
+            }
+            existingHashes.insert(scopedHash)
+
+            let tx = Transaccion(
+                hashUnico: scopedHash,
+                perfilID: perfilID,
+                transactionIdOriginal: item.transactionIdOriginal,
+                fecha: item.fecha,
+                fechaISO: item.fechaISO,
+                tipo: item.tipo,
+                claseActivo: item.claseActivo,
+                simbolo: item.simbolo,
+                nombre: item.nombre,
+                shares: item.shares,
+                price: item.price,
+                amount: item.amount,
+                fee: item.fee,
+                tax: item.tax,
+                moneda: item.moneda
+            )
+            database.transacciones.append(tx)
+            inserted += 1
+        }
+
+        let validMappedSymbols = Set(
+            database.mapeos
+                .filter { !$0.tickerYahoo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .map { $0.simbolo.uppercased() }
+        )
+        let unresolved = preview.simbolosSinMapeo.filter { !validMappedSymbols.contains($0) }
+
+        return CSVImportSummary(
+            insertadas: inserted,
+            duplicadas: duplicated,
+            ignoradas: preview.filasNoInversionOmitidas + preview.incidencias.count,
+            simbolosSinMapeo: unresolved,
+            nombresPorSimbolo: preview.nombresPorSimbolo
         )
     }
 

@@ -1,4 +1,4 @@
-# Portfolio TR — Análisis local y privado de carteras de Trade Republic
+# TR Portfolio — Análisis local y privado de carteras de Trade Republic
 
 Proyecto Open Source **100 % local y privado** (sin backend ni servidores externos) para gestionar, visualizar y analizar carteras de inversión familiares a partir de los archivos CSV exportados de **Trade Republic**.
 

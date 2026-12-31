@@ -33,6 +33,10 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 cp "${BIN_PATH}" "${MACOS_DIR}/${EXECUTABLE_NAME}"
 chmod +x "${MACOS_DIR}/${EXECUTABLE_NAME}"
 
+if [[ -f "Resources/AppIcon.icns" ]]; then
+  cp "Resources/AppIcon.icns" "${RESOURCES_DIR}/AppIcon.icns"
+fi
+
 cat > "${CONTENTS_DIR}/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -44,6 +48,8 @@ cat > "${CONTENTS_DIR}/Info.plist" <<PLIST
     <string>${APP_NAME}</string>
     <key>CFBundleExecutable</key>
     <string>${EXECUTABLE_NAME}</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>${BUNDLE_ID}</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -73,6 +79,9 @@ if command -v codesign >/dev/null 2>&1; then
   echo "==> Aplicando firma ad-hoc local..."
   codesign --force --deep --sign - "${APP_BUNDLE}"
 fi
+
+# Refrescar timestamp del bundle para que Finder actualice el icono al instante
+touch "${APP_BUNDLE}"
 
 ZIP_PATH="${BUILD_DIR}/TR-Portfolio-v${VERSION}-macOS.zip"
 rm -f "${ZIP_PATH}"

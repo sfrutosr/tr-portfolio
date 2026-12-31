@@ -74,7 +74,8 @@ public enum ExposureEngine {
     /// Calcula el desglose de exposición de la cartera por divisa original de cotización y tipo de activo.
     public static func computeExposure(
         posiciones: [PosicionAgregada],
-        overrides: [String: TipoActivoExposicion] = [:]
+        overrides: [String: TipoActivoExposicion] = [:],
+        lang: ResolvedLanguage = .es
     ) -> PortfolioExposure {
         var currencyBuckets: [String: (amount: Double, count: Int)] = [:]
         var typeBuckets: [TipoActivoExposicion: (amount: Double, count: Int)] = [:]
@@ -124,7 +125,7 @@ public enum ExposureEngine {
             .map { key, bucket in
                 ExposureSlice(
                     id: key.rawValue,
-                    label: key.titulo,
+                    label: key.titulo(lang: lang),
                     amountEur: round2(bucket.amount),
                     percentage: round2((bucket.amount / total) * 100.0),
                     assetCount: bucket.count

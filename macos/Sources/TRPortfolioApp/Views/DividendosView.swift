@@ -4,6 +4,7 @@ import TRPortfolioCore
 
 struct DividendosView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
     let perfil: Perfil
@@ -31,15 +32,15 @@ struct DividendosView: View {
     }
 
     var body: some View {
-        let report = coordinator.calcularIngresosPasivos(perfil: perfil)
+        let report = coordinator.calcularIngresosPasivos(perfil: perfil, lang: l10n.resolved)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Dividendos e intereses por mes")
+                        Text(l10n.t(.dividendsTitle))
                             .font(.title3.bold())
-                        Text("Comparativa mensual (Ene–Dic) agrupada por año")
+                        Text(l10n.t(.dividendsSubtitle))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -52,7 +53,7 @@ struct DividendosView: View {
                             Button {
                                 filter = item
                             } label: {
-                                Text(item.rawValue)
+                                Text(item.titulo(lang: l10n.resolved))
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 11)
                                     .padding(.vertical, 5)
@@ -71,9 +72,9 @@ struct DividendosView: View {
                         Image(systemName: "banknote")
                             .font(.system(size: 36, weight: .light))
                             .foregroundStyle(.secondary)
-                        Text("Sin dividendos ni intereses registrados")
+                        Text(l10n.t(.dividendsEmptyTitle))
                             .font(.headline)
-                        Text("Cuando tu perfil contenga operaciones DIVIDEND o INTEREST_PAYMENT aparecerá aquí la comparativa mensual por años.")
+                        Text(l10n.t(.dividendsEmptySubtitle))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -88,15 +89,14 @@ struct DividendosView: View {
                         yearColors[idx % yearColors.count]
                     }
 
-                    // Gráfico de barras agrupadas en Swift Charts
                     VStack(alignment: .leading, spacing: 14) {
                         Chart(report.bars) { bar in
                             BarMark(
-                                x: .value("Mes", bar.monthLabel),
-                                y: .value("Importe", bar.value(for: filter))
+                                x: .value("Month", bar.monthLabel),
+                                y: .value("Amount", bar.value(for: filter))
                             )
-                            .foregroundStyle(by: .value("Año", String(bar.year)))
-                            .position(by: .value("Año", String(bar.year)))
+                            .foregroundStyle(by: .value("Year", String(bar.year)))
+                            .position(by: .value("Year", String(bar.year)))
                             .cornerRadius(4)
                         }
                         .chartForegroundStyleScale(domain: yearLabels, range: paletteRange)
@@ -107,7 +107,7 @@ struct DividendosView: View {
                                     .foregroundStyle(Color.primary.opacity(0.06))
                                 AxisValueLabel {
                                     if let v = value.as(Double.self) {
-                                        Text(TRFormatters.formatEUR(v, privacy: privacy))
+                                        Text(l10n.eur(v, privacy: privacy))
                                             .font(.caption2)
                                             .monospacedDigit()
                                     }
@@ -118,7 +118,6 @@ struct DividendosView: View {
 
                         Divider().opacity(TRTheme.subtleDividerOpacity)
 
-                        // Resumen anual: Total acumulado + Media mensual (€/mes)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
                             ForEach(Array(report.years.enumerated()), id: \.element.id) { idx, yr in
                                 let dotColor = yearColors[idx % yearColors.count]
@@ -130,14 +129,14 @@ struct DividendosView: View {
                                         Text(String(yr.year))
                                             .font(.subheadline.bold())
                                         Spacer()
-                                        Text("\(yr.monthsDivisor) meses")
+                                        Text(l10n.t(.dividendsMonthsFmt, yr.monthsDivisor))
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }
-                                    Text(TRFormatters.formatEUR(yr.totalValue(for: filter), privacy: privacy))
+                                    Text(l10n.eur(yr.totalValue(for: filter), privacy: privacy))
                                         .font(.title3.bold())
                                         .monospacedDigit()
-                                    Text("Media mensual: \(TRFormatters.formatEUR(yr.avgValue(for: filter), privacy: privacy))/mes")
+                                    Text(l10n.t(.dividendsMonthlyAvgFmt, l10n.eur(yr.avgValue(for: filter), privacy: privacy)))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
@@ -153,6 +152,6 @@ struct DividendosView: View {
             }
             .padding(24)
         }
-        .navigationTitle("Dividendos e intereses · \(perfil.nombre)")
+        .navigationTitle(l10n.t(.navDividendosFmt, perfil.nombre))
     }
 }

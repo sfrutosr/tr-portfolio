@@ -4,6 +4,7 @@ import TRPortfolioCore
 
 struct SimuladorView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
     let perfil: Perfil
@@ -17,17 +18,11 @@ struct SimuladorView: View {
     @ViewState private var hoveredYearIdx: Int?
 
     private var privacy: Bool { coordinator.privacyMode }
-
-    private var accentGreen: Color {
-        TRTheme.positive(colorScheme)
-    }
-
-    private var contributedLineColor: Color {
-        TRTheme.investedLine(colorScheme)
-    }
+    private var accentGreen: Color { TRTheme.positive(colorScheme) }
+    private var contributedLineColor: Color { TRTheme.investedLine(colorScheme) }
 
     private var baseline: SimulatorBaseline {
-        coordinator.calcularBaselineSimulador(perfil: perfil, resumen: resumen)
+        coordinator.calcularBaselineSimulador(perfil: perfil, resumen: resumen, lang: l10n.resolved)
     }
 
     private var projection: SimulatorProjection {
@@ -69,13 +64,13 @@ struct SimuladorView: View {
         let base = baseline
         let initSliderMax = max(100_000.0, (max(initialCapital, base.initialCapital) * 3.0 / 5000.0).rounded(.up) * 5000.0)
         let monthlySliderMax = max(3000.0, (max(monthlyContribution, base.monthlyContribution) * 3.0 / 100.0).rounded(.up) * 100.0)
+        let yearUnit = proj.horizon == 1 ? l10n.t(.simulatorYearSingular) : l10n.t(.simulatorYearPlural)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // Cabecera y escenarios rápidos
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Simulador y proyección de cartera (1 a 60 años)")
+                        Text(l10n.t(.simulatorTitle))
                             .font(.title3.bold())
                         Text(base.realReturnNote)
                             .font(.caption)
@@ -85,13 +80,13 @@ struct SimuladorView: View {
                     Spacer()
 
                     HStack(spacing: 6) {
-                        scenarioButton("Conservador 5 %", rate: 5.0)
-                        scenarioButton("Moderado 7 %", rate: 7.0)
+                        scenarioButton(l10n.t(.simulatorConservative), rate: 5.0)
+                        scenarioButton(l10n.t(.simulatorModerate), rate: 7.0)
                         if base.hasEnoughHistory, let realRate = base.realAnnualizedPct {
                             let clamped = min(30.0, max(-10.0, (realRate * 2).rounded() / 2))
-                            scenarioButton("Histórico (\(TRFormatters.formatPercent(realRate, signed: true)))", rate: clamped)
+                            scenarioButton(l10n.t(.simulatorHistoricalFmt, l10n.pct(realRate, signed: true)), rate: clamped)
                         }
-                        Button("Restablecer") {
+                        Button(l10n.t(.simulatorReset)) {
                             applyBaseline(base)
                         }
                         .buttonStyle(.bordered)
@@ -99,14 +94,12 @@ struct SimuladorView: View {
                     }
                 }
 
-                // Grid principal: controles a la izquierda, KPIs + Swift Charts a la derecha
                 HStack(alignment: .top, spacing: 18) {
-                    // Panel de controles
                     VStack(alignment: .leading, spacing: 16) {
                         controlBlock(
-                            title: "Capital inicial (€)",
-                            valueText: TRFormatters.formatEUR(initialCapital, privacy: privacy),
-                            subtitle: "Precargado con el patrimonio actual del perfil"
+                            title: l10n.t(.simulatorInitialCapital),
+                            valueText: l10n.eur(initialCapital, privacy: privacy),
+                            subtitle: l10n.t(.simulatorInitialCapitalSub)
                         ) {
                             HStack(spacing: 8) {
                                 Slider(value: $initialCapital, in: 0...initSliderMax, step: 100)
@@ -118,9 +111,9 @@ struct SimuladorView: View {
                         }
 
                         controlBlock(
-                            title: "Aportación mensual (€)",
-                            valueText: "\(TRFormatters.formatEUR(monthlyContribution, privacy: privacy))/mes",
-                            subtitle: "\(TRFormatters.formatEUR(monthlyContribution * 12, privacy: privacy))/año · \(base.contributionSourceLabel)"
+                            title: l10n.t(.simulatorMonthlyContrib),
+                            valueText: "\(l10n.eur(monthlyContribution, privacy: privacy))\(l10n.t(.simulatorPerMonthSuffix))",
+                            subtitle: "\(l10n.eur(monthlyContribution * 12, privacy: privacy))\(l10n.t(.simulatorPerYearSuffix)) · \(base.contributionSourceLabel)"
                         ) {
                             HStack(spacing: 8) {
                                 Slider(value: $monthlyContribution, in: 0...monthlySliderMax, step: 25)
@@ -132,9 +125,9 @@ struct SimuladorView: View {
                         }
 
                         controlBlock(
-                            title: "Rentabilidad anual esperada (%)",
-                            valueText: TRFormatters.formatPercent(annualRatePct),
-                            subtitle: "Capitalización mensual compuesta"
+                            title: l10n.t(.simulatorExpectedReturn),
+                            valueText: l10n.pct(annualRatePct),
+                            subtitle: l10n.t(.simulatorExpectedReturnSub)
                         ) {
                             HStack(spacing: 8) {
                                 Slider(value: $annualRatePct, in: -10...30, step: 0.5)
@@ -144,9 +137,9 @@ struct SimuladorView: View {
                         }
 
                         controlBlock(
-                            title: "Horizonte temporal (1–60 años)",
-                            valueText: "\(proj.horizon) \(proj.horizon == 1 ? "año" : "años") (hasta \(proj.points.last?.calendarYear ?? 2040))",
-                            subtitle: "Ajusta el horizonte hasta 60 años"
+                            title: l10n.t(.simulatorHorizonTitle),
+                            valueText: "\(proj.horizon) \(yearUnit) (\(l10n.t(.simulatorUntilFmt, proj.points.last?.calendarYear ?? 2040)))",
+                            subtitle: l10n.t(.simulatorHorizonSub)
                         ) {
                             HStack(spacing: 8) {
                                 Slider(value: $years, in: 1...60, step: 1)
@@ -159,44 +152,42 @@ struct SimuladorView: View {
                     .frame(width: 335)
                     .trCard(cornerRadius: 14)
 
-                    // Panel derecho: KPIs + Gráfico Swift Charts
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 12) {
                             simKPICard(
-                                title: "Valor final estimado",
-                                value: TRFormatters.formatEUR(proj.finalValue, privacy: privacy),
+                                title: l10n.t(.simulatorFinalValue),
+                                value: l10n.eur(proj.finalValue, privacy: privacy),
                                 color: .primary,
-                                subtitle: "al cabo de \(proj.horizon) \(proj.horizon == 1 ? "año" : "años") (\(proj.points.last?.calendarYear ?? 0))"
+                                subtitle: l10n.t(.simulatorAfterYearsFmt, proj.horizon, yearUnit, proj.points.last?.calendarYear ?? 0)
                             )
                             simKPICard(
-                                title: "Total aportado",
-                                value: TRFormatters.formatEUR(proj.finalContributed, privacy: privacy),
+                                title: l10n.t(.simulatorTotalContributed),
+                                value: l10n.eur(proj.finalContributed, privacy: privacy),
                                 color: .primary,
-                                subtitle: "Inicial + \(TRFormatters.formatEUR(max(0, proj.finalContributed - initialCapital), privacy: privacy))"
+                                subtitle: l10n.t(.simulatorInitialPlusFmt, l10n.eur(max(0, proj.finalContributed - initialCapital), privacy: privacy))
                             )
                             simKPICard(
-                                title: "Beneficio interés compuesto",
-                                value: TRFormatters.formatSignedEUR(proj.compoundGain, privacy: privacy),
+                                title: l10n.t(.simulatorCompoundGain),
+                                value: l10n.signedEur(proj.compoundGain, privacy: privacy),
                                 color: proj.compoundGain >= 0 ? accentGreen : TRTheme.negative(colorScheme),
-                                subtitle: "\(TRFormatters.formatPercent(proj.compoundGainPct, signed: true)) sobre aportado"
+                                subtitle: l10n.t(.simulatorOverContributedFmt, l10n.pct(proj.compoundGainPct, signed: true))
                             )
                         }
 
-                        // Gráfico Swift Charts interactivo
                         ZStack(alignment: .topLeading) {
                             Chart {
                                 ForEach(proj.points) { pt in
                                     LineMark(
-                                        x: .value("Año", pt.calendarYear),
-                                        y: .value("Proyectado", pt.valorProyectado),
-                                        series: .value("Serie", "Valor proyectado")
+                                        x: .value("Year", pt.calendarYear),
+                                        y: .value("Projected", pt.valorProyectado),
+                                        series: .value("Series", "Projected")
                                     )
                                     .foregroundStyle(accentGreen)
                                     .lineStyle(StrokeStyle(lineWidth: 2.4))
 
                                     AreaMark(
-                                        x: .value("Año", pt.calendarYear),
-                                        y: .value("Proyectado", pt.valorProyectado)
+                                        x: .value("Year", pt.calendarYear),
+                                        y: .value("Projected", pt.valorProyectado)
                                     )
                                     .foregroundStyle(
                                         LinearGradient(
@@ -207,9 +198,9 @@ struct SimuladorView: View {
                                     )
 
                                     LineMark(
-                                        x: .value("Año", pt.calendarYear),
-                                        y: .value("Aportado", pt.capitalAportado),
-                                        series: .value("Serie", "Capital aportado")
+                                        x: .value("Year", pt.calendarYear),
+                                        y: .value("Contributed", pt.capitalAportado),
+                                        series: .value("Series", "Contributed")
                                     )
                                     .foregroundStyle(contributedLineColor)
                                     .lineStyle(StrokeStyle(lineWidth: 1.6, dash: [5, 4]))
@@ -223,7 +214,7 @@ struct SimuladorView: View {
 
                                     PointMark(
                                         x: .value("Hover", hp.calendarYear),
-                                        y: .value("ValorHover", hp.valorProyectado)
+                                        y: .value("HoverVal", hp.valorProyectado)
                                     )
                                     .symbolSize(46)
                                     .foregroundStyle(accentGreen)
@@ -279,17 +270,19 @@ struct SimuladorView: View {
                             if let idx = hoveredYearIdx, proj.points.indices.contains(idx) {
                                 let hp = proj.points[idx]
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(hp.yearIndex == 0 ? "\(hp.calendarYear) (Hoy)" : "\(hp.calendarYear) · Año \(hp.yearIndex)")
+                                    Text(hp.yearIndex == 0
+                                         ? l10n.t(.simulatorTooltipTodayFmt, hp.calendarYear)
+                                         : l10n.t(.simulatorTooltipYearFmt, hp.calendarYear, hp.yearIndex))
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(.secondary)
-                                    Text("Proyectado: \(TRFormatters.formatEUR(hp.valorProyectado, privacy: privacy))")
+                                    Text(l10n.t(.simulatorTooltipProjectedFmt, l10n.eur(hp.valorProyectado, privacy: privacy)))
                                         .font(.caption.bold())
                                         .monospacedDigit()
-                                    Text("Aportado: \(TRFormatters.formatEUR(hp.capitalAportado, privacy: privacy))")
+                                    Text(l10n.t(.simulatorTooltipContributedFmt, l10n.eur(hp.capitalAportado, privacy: privacy)))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
-                                    Text("Interés compuesto: \(TRFormatters.formatSignedEUR(hp.beneficioCompuesto, privacy: privacy))")
+                                    Text(l10n.t(.simulatorTooltipCompoundFmt, l10n.signedEur(hp.beneficioCompuesto, privacy: privacy)))
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(hp.beneficioCompuesto >= 0 ? accentGreen : TRTheme.negative(colorScheme))
                                         .monospacedDigit()
@@ -307,7 +300,7 @@ struct SimuladorView: View {
                         .padding(16)
                         .trCard(cornerRadius: 16)
 
-                        Text("Simulación teórica basada en rentabilidad anual constante con capitalización mensual. No incluye impuestos ni inflación.")
+                        Text(l10n.t(.simulatorDisclaimer))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -316,7 +309,7 @@ struct SimuladorView: View {
             }
             .padding(24)
         }
-        .navigationTitle("Simulador · \(perfil.nombre)")
+        .navigationTitle(l10n.t(.navSimuladorFmt, perfil.nombre))
         .onAppear {
             if loadedProfileID != perfil.id {
                 loadedProfileID = perfil.id
@@ -392,12 +385,13 @@ struct SimuladorView: View {
 
     private func compactAxisEUR(_ v: Double) -> String {
         if privacy { return "••• €" }
+        let sep = l10n.resolved == .es ? "," : "."
         let absV = abs(v)
         if absV >= 1_000_000 {
-            return "\(String(format: "%.1f", v / 1_000_000).replacingOccurrences(of: ".", with: ",")) M€"
+            return "\(String(format: "%.1f", v / 1_000_000).replacingOccurrences(of: ".", with: sep)) M€"
         }
         if absV >= 1_000 {
-            return "\(String(format: absV >= 10_000 ? "%.0f" : "%.1f", v / 1_000).replacingOccurrences(of: ".", with: ",")) k€"
+            return "\(String(format: absV >= 10_000 ? "%.0f" : "%.1f", v / 1_000).replacingOccurrences(of: ".", with: sep)) k€"
         }
         return "\(Int(v.rounded())) €"
     }

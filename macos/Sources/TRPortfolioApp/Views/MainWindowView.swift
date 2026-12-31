@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct MainWindowView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
 
     @ViewState private var showingCreateProfile = false
     @ViewState private var isDropTargeted = false
@@ -24,12 +25,12 @@ struct MainWindowView: View {
 
         NavigationSplitView {
             List(selection: $bindableCoordinator.selectedSection) {
-                Section("Cartera") {
+                Section(l10n.t(.sidebarSectionPortfolio)) {
                     sidebarRow(.resumen)
                     sidebarRow(.posiciones)
                     sidebarRow(.dividendos)
                 }
-                Section("Planificación e IRPF") {
+                Section(l10n.t(.sidebarSectionPlanning)) {
                     sidebarRow(.rebalanceo)
                     sidebarRow(.simulador)
                     sidebarRow(.fiscalidad)
@@ -77,17 +78,17 @@ struct MainWindowView: View {
                         .foregroundStyle(coordinator.privacyMode ? Color.accentColor : Color.primary)
                 }
                 .help(coordinator.privacyMode
-                      ? "Desactivar Modo Privacidad (⌘P)"
-                      : "Activar Modo Privacidad para ocultar importes en € (⌘P)")
+                      ? l10n.t(.toolbarPrivacyDisableHelp)
+                      : l10n.t(.toolbarPrivacyEnableHelp))
 
                 Button {
                     coordinator.showImportCSVSheet = true
                 } label: {
-                    Label("Importar CSV", systemImage: "square.and.arrow.down")
+                    Label(l10n.t(.toolbarImportCSV), systemImage: "square.and.arrow.down")
                         .labelStyle(.titleAndIcon)
                 }
                 .disabled(activeProfile == nil || coordinator.isWorking)
-                .help("Importar uno o varios archivos CSV exportados de Trade Republic (⌘I)")
+                .help(l10n.t(.toolbarImportCSVHelp))
 
                 Button {
                     Task {
@@ -98,15 +99,15 @@ struct MainWindowView: View {
                         HStack(spacing: 6) {
                             ProgressView()
                                 .controlSize(.small)
-                            Text(coordinator.isAutoRefreshing ? "Sincronizando…" : "Actualizando…")
+                            Text(coordinator.isAutoRefreshing ? l10n.t(.toolbarSyncing) : l10n.t(.toolbarRefreshing))
                         }
                     } else {
-                        Label("Actualizar precios", systemImage: "arrow.clockwise")
+                        Label(l10n.t(.toolbarRefreshPrices), systemImage: "arrow.clockwise")
                             .labelStyle(.titleAndIcon)
                     }
                 }
                 .disabled(coordinator.isWorking)
-                .help("Actualizar cotizaciones en EUR, históricos y splits desde Yahoo Finance (⌘R)")
+                .help(l10n.t(.toolbarRefreshHelp))
 
                 Menu {
                     Button {
@@ -114,7 +115,7 @@ struct MainWindowView: View {
                             await coordinator.actualizarPrecios(perfil: activeProfile, forzarReResolucion: true)
                         }
                     } label: {
-                        Label("Re-resolver tickers y divisas", systemImage: "arrow.triangle.2.circlepath.circle")
+                        Label(l10n.t(.toolbarReResolveTickers), systemImage: "arrow.triangle.2.circlepath.circle")
                     }
                     .disabled(coordinator.isWorking || coordinator.mapeos.isEmpty)
 
@@ -123,19 +124,19 @@ struct MainWindowView: View {
                     Button {
                         prepareAndTriggerBackupExport()
                     } label: {
-                        Label("Exportar backup (.json)…", systemImage: "square.and.arrow.up")
+                        Label(l10n.t(.menuExportBackup), systemImage: "square.and.arrow.up")
                     }
 
                     Button {
                         coordinator.showRestoreBackupSheet = true
                     } label: {
-                        Label("Restaurar backup (.json)…", systemImage: "arrow.counterclockwise")
+                        Label(l10n.t(.menuRestoreBackup), systemImage: "arrow.counterclockwise")
                     }
 
                     Divider()
 
                     SettingsLink {
-                        Label("Ajustes (iCloud, alertas y barra de menú)…", systemImage: "gearshape")
+                        Label(l10n.t(.toolbarSettingsItem), systemImage: "gearshape")
                     }
 
                     Button {
@@ -143,16 +144,15 @@ struct MainWindowView: View {
                             await coordinator.buscarActualizaciones(mostrarHoja: true)
                         }
                     } label: {
-                        Label("Buscar actualizaciones…", systemImage: "arrow.down.circle")
+                        Label(l10n.t(.menuCheckUpdates), systemImage: "arrow.down.circle")
                     }
                     .disabled(coordinator.isCheckingUpdates)
                 } label: {
-                    Label("Más", systemImage: "ellipsis.circle")
+                    Label(l10n.t(.toolbarMore), systemImage: "ellipsis.circle")
                 }
-                .help("Re-resolver tickers y copias de seguridad JSON")
+                .help(l10n.t(.toolbarMoreHelp))
             }
         }
-        // Importación de CSVs
         .fileImporter(
             isPresented: $bindableCoordinator.showImportCSVSheet,
             allowedContentTypes: [.commaSeparatedText],
@@ -166,7 +166,6 @@ struct MainWindowView: View {
                 coordinator.errorMessage = error.localizedDescription
             }
         }
-        // Restauración de backup JSON en vista auxiliar para evitar colisión de doble .fileImporter en SwiftUI
         .background(
             Color.clear
                 .fileImporter(
@@ -184,7 +183,6 @@ struct MainWindowView: View {
                     }
                 }
         )
-        // Exportación de backup JSON
         .fileExporter(
             isPresented: $bindableCoordinator.showExportBackupSheet,
             document: backupExportDoc,
@@ -194,9 +192,9 @@ struct MainWindowView: View {
             switch result {
             case .success(let url):
                 coordinator.errorMessage = nil
-                coordinator.statusMessage = "Backup exportado en \(url.lastPathComponent)"
+                coordinator.statusMessage = l10n.t(.statusBackupExportedFmt, url.lastPathComponent)
             case .failure(let error):
-                coordinator.errorMessage = "Error al exportar backup: \(error.localizedDescription)"
+                coordinator.errorMessage = error.localizedDescription
             }
         }
         .onChange(of: coordinator.showExportBackupSheet) { _, isPresented in
@@ -247,7 +245,7 @@ struct MainWindowView: View {
             backupExportDoc = try coordinator.crearDocumentoBackup()
             coordinator.showExportBackupSheet = true
         } catch {
-            coordinator.errorMessage = "No se pudo preparar el backup JSON: \(error.localizedDescription)"
+            coordinator.errorMessage = error.localizedDescription
         }
     }
 
@@ -255,7 +253,7 @@ struct MainWindowView: View {
 
     private func sidebarRow(_ section: SidebarSection) -> some View {
         Label {
-            Text(section.rawValue)
+            Text(section.title(lang: l10n.resolved))
                 .font(.body.weight(coordinator.selectedSection == section ? .semibold : .regular))
         } icon: {
             Image(systemName: section.systemImage)
@@ -271,7 +269,7 @@ struct MainWindowView: View {
             OverviewView(
                 perfil: perfil,
                 resumen: resumen,
-                series: coordinator.calcularSerieTemporal(perfil: perfil),
+                series: coordinator.calcularSerieTemporal(perfil: perfil, lang: l10n.resolved),
                 onImportTap: { coordinator.showImportCSVSheet = true }
             )
         case .posiciones:
@@ -306,10 +304,10 @@ struct MainWindowView: View {
             Button {
                 showingCreateProfile = true
             } label: {
-                Label("Nuevo perfil...", systemImage: "plus")
+                Label(l10n.t(.toolbarNewProfile), systemImage: "plus")
             }
         } label: {
-            Label(activeProfile?.nombre ?? "Crear perfil", systemImage: "person.crop.circle")
+            Label(activeProfile?.nombre ?? l10n.t(.toolbarCreateProfile), systemImage: "person.crop.circle")
         }
     }
 
@@ -318,19 +316,19 @@ struct MainWindowView: View {
             Image(systemName: "person.badge.plus")
                 .font(.system(size: 44, weight: .light))
                 .foregroundStyle(.secondary)
-            Text("Bienvenido a Portfolio TR")
+            Text(l10n.t(.welcomeTitle))
                 .font(.title2.bold())
-            Text("Crea un perfil local para comenzar a importar tus CSV de Trade Republic de forma 100 % privada, o restaura un backup JSON existente.")
+            Text(l10n.t(.welcomeSubtitle))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 440)
             HStack(spacing: 10) {
-                Button("Crear primer perfil") {
+                Button(l10n.t(.welcomeCreateFirstProfile)) {
                     showingCreateProfile = true
                 }
                 .buttonStyle(.borderedProminent)
 
-                Button("Restaurar backup (.json)") {
+                Button(l10n.t(.welcomeRestoreBackup)) {
                     coordinator.showRestoreBackupSheet = true
                 }
                 .buttonStyle(.bordered)
@@ -358,7 +356,7 @@ struct MainWindowView: View {
             }
             Spacer()
             if !coordinator.isWorking {
-                Button("Cerrar") {
+                Button(l10n.t(.commonClose)) {
                     coordinator.statusMessage = nil
                     coordinator.errorMessage = nil
                 }
@@ -379,10 +377,10 @@ struct MainWindowView: View {
             VStack(spacing: 10) {
                 Image(systemName: "arrow.down.doc")
                     .font(.system(size: 36))
-                Text("Suelta tus archivos CSV de Trade Republic")
+                Text(l10n.t(.dropCSVTitle))
                     .font(.headline)
                 if let perfil = activeProfile {
-                    Text("Se importarán en el perfil «\(perfil.nombre)»")
+                    Text(l10n.t(.dropCSVSubtitleFmt, perfil.nombre))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

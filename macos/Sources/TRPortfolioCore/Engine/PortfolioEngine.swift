@@ -99,14 +99,16 @@ public enum PositionSortColumn: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
-    public var titulo: String {
+    public var titulo: String { titulo(lang: .es) }
+
+    public func titulo(lang: ResolvedLanguage) -> String {
         switch self {
-        case .activo: return "Activo"
-        case .participaciones: return "Títulos / P. medio"
-        case .precioActual: return "Precio actual"
-        case .capitalInvertido: return "Invertido"
-        case .valorActual: return "Valor actual"
-        case .rentabilidad: return "Rentabilidad"
+        case .activo: return L10n.tr(.colAsset, lang: lang)
+        case .participaciones: return L10n.tr(.colSharesAvg, lang: lang)
+        case .precioActual: return L10n.tr(.colCurrentPrice, lang: lang)
+        case .capitalInvertido: return L10n.tr(.colInvested, lang: lang)
+        case .valorActual: return L10n.tr(.colCurrentValue, lang: lang)
+        case .rentabilidad: return L10n.tr(.colReturn, lang: lang)
         }
     }
 

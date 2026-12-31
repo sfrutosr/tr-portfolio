@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import TRPortfolioCore
 
-/// Hoja modal de resumen y detección de conflictos antes de confirmar la importación de archivos CSV.
 struct CSVImportPreviewSheet: View {
+    @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
     let perfilNombre: String
@@ -19,7 +19,6 @@ struct CSVImportPreviewSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Cabecera
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "doc.text.magnifyingglass")
                     .font(.title2)
@@ -28,9 +27,9 @@ struct CSVImportPreviewSheet: View {
                     .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Resumen antes de importar CSV")
+                    Text(l10n.t(.csvPreviewTitle))
                         .font(.title3.bold())
-                    Text("Perfil destino: \(perfilNombre) · \(preview.fileNames.joined(separator: ", "))")
+                    Text(l10n.t(.csvPreviewSubtitleFmt, perfilNombre, preview.fileNames.joined(separator: ", ")))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -38,30 +37,29 @@ struct CSVImportPreviewSheet: View {
                 Spacer()
             }
 
-            // 3 métricas claras: Nuevas / Duplicadas / Incidencias
             HStack(spacing: 10) {
                 summaryMetricCard(
                     count: newCount,
-                    label: newCount == 1 ? "transacción nueva" : "transacciones nuevas",
+                    label: newCount == 1 ? l10n.t(.csvPreviewNewSingular) : l10n.t(.csvPreviewNewPlural),
                     color: newCount > 0 ? TRTheme.positive(colorScheme) : .secondary,
                     icon: "plus.circle.fill"
                 )
                 summaryMetricCard(
                     count: dupCount,
-                    label: dupCount == 1 ? "duplicada omitida" : "duplicadas omitidas",
+                    label: dupCount == 1 ? l10n.t(.csvPreviewDupSingular) : l10n.t(.csvPreviewDupPlural),
                     color: dupCount > 0 ? .blue : .secondary,
                     icon: "doc.on.doc"
                 )
                 summaryMetricCard(
                     count: issueCount,
-                    label: issueCount == 1 ? "error / incompleta" : "errores o incompletas",
+                    label: issueCount == 1 ? l10n.t(.csvPreviewIssueSingular) : l10n.t(.csvPreviewIssuePlural),
                     color: issueCount > 0 ? .orange : .secondary,
                     icon: "exclamationmark.triangle.fill"
                 )
             }
 
             if preview.filasNoInversionOmitidas > 0 {
-                Text("Se han filtrado automáticamente \(preview.filasNoInversionOmitidas) filas no relacionadas con inversión (pagos con tarjeta, ingresos de efectivo o canceladas).")
+                Text(l10n.t(.csvPreviewNonInvFmt, preview.filasNoInversionOmitidas))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -71,7 +69,7 @@ struct CSVImportPreviewSheet: View {
                     Image(systemName: "sparkles")
                         .foregroundStyle(Color.accentColor)
                         .font(.caption)
-                    Text("Al confirmar, se resolverán automáticamente \(preview.simbolosSinMapeo.count) nuevos activos en EUR.")
+                    Text(l10n.t(.csvPreviewUnresolvedFmt, preview.simbolosSinMapeo.count))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -81,7 +79,6 @@ struct CSVImportPreviewSheet: View {
                 .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
 
-            // Desplegable opcional con errores o filas incompletas
             if !preview.incidencias.isEmpty {
                 DisclosureGroup(
                     isExpanded: $expandIssues,
@@ -91,7 +88,7 @@ struct CSVImportPreviewSheet: View {
                                 ForEach(preview.incidencias) { issue in
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack {
-                                            Text("\(issue.fileName) · Línea \(issue.lineNumber)")
+                                            Text(l10n.t(.csvPreviewLineFmt, issue.fileName, issue.lineNumber))
                                                 .font(.caption2.weight(.semibold))
                                                 .foregroundStyle(.orange)
                                             Spacer()
@@ -115,7 +112,9 @@ struct CSVImportPreviewSheet: View {
                         .frame(maxHeight: 150)
                     },
                     label: {
-                        Text("Ver \(issueCount) \(issueCount == 1 ? "fila con incidencia" : "filas con incidencias")")
+                        Text(issueCount == 1
+                             ? l10n.t(.csvPreviewShowIssuesSingular)
+                             : l10n.t(.csvPreviewShowIssuesPlural, issueCount))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.orange)
                     }
@@ -125,7 +124,7 @@ struct CSVImportPreviewSheet: View {
             }
 
             if newCount == 0 {
-                Text("No hay transacciones nuevas para añadir; todas las operaciones válidas ya existían en este perfil.")
+                Text(l10n.t(.csvPreviewNothingNew))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -133,14 +132,20 @@ struct CSVImportPreviewSheet: View {
             Divider().opacity(TRTheme.subtleDividerOpacity)
 
             HStack {
-                Button("Cancelar") {
+                Button(l10n.t(.commonCancel)) {
                     onCancel()
                 }
                 .keyboardShortcut(.cancelAction)
 
                 Spacer()
 
-                Button(newCount > 0 ? "Importar \(newCount) \(newCount == 1 ? "nueva" : "nuevas")" : "Cerrar") {
+                let confirmLabel: String = {
+                    if newCount == 0 { return l10n.t(.commonClose) }
+                    if newCount == 1 { return l10n.t(.csvPreviewConfirmSingular) }
+                    return l10n.t(.csvPreviewConfirmFmt, newCount)
+                }()
+
+                Button(confirmLabel) {
                     if newCount > 0 {
                         onConfirm()
                     } else {
@@ -178,9 +183,9 @@ struct CSVImportPreviewSheet: View {
     }
 }
 
-/// Hoja modal nativa para mostrar el resultado de la comprobación de actualizaciones en GitHub Releases.
 struct UpdateCheckSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
     let currentVersion: String
@@ -194,9 +199,9 @@ struct UpdateCheckSheet: View {
                 HStack(spacing: 12) {
                     ProgressView()
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Buscando actualizaciones…")
+                        Text(l10n.t(.updateCheckingTitle))
                             .font(.headline)
-                        Text("Consultando GitHub Releases para TR Portfolio v\(currentVersion)")
+                        Text(l10n.t(.updateCheckingSubFmt, currentVersion))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -210,9 +215,9 @@ struct UpdateCheckSheet: View {
                             .font(.title)
                             .foregroundStyle(TRTheme.positive(colorScheme))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Nueva versión disponible: \(release.tagName)")
+                            Text(l10n.t(.updateAvailableTitleFmt, release.tagName))
                                 .font(.title3.bold())
-                            Text("Versión instalada: v\(current) · Publicado en GitHub Releases")
+                            Text(l10n.t(.updateAvailableSubFmt, current))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -232,14 +237,14 @@ struct UpdateCheckSheet: View {
                     }
 
                     HStack {
-                        Button("Más tarde") { dismiss() }
+                        Button(l10n.t(.commonLater)) { dismiss() }
                             .keyboardShortcut(.cancelAction)
                         Spacer()
                         Button {
                             NSWorkspace.shared.open(release.htmlURL)
                             dismiss()
                         } label: {
-                            Label("Abrir release en GitHub", systemImage: "safari")
+                            Label(l10n.t(.updateOpenInGitHub), systemImage: "safari")
                         }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
@@ -251,9 +256,9 @@ struct UpdateCheckSheet: View {
                             .font(.title)
                             .foregroundStyle(TRTheme.positive(colorScheme))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("TR Portfolio está actualizado")
+                            Text(l10n.t(.updateUpToDateTitle))
                                 .font(.title3.bold())
-                            Text("Tienes la versión v\(current) (último release publicado: \(latestTag)).")
+                            Text(l10n.t(.updateUpToDateSubFmt, current, latestTag))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -261,7 +266,7 @@ struct UpdateCheckSheet: View {
 
                     HStack {
                         Spacer()
-                        Button("Aceptar") { dismiss() }
+                        Button(l10n.t(.commonAccept)) { dismiss() }
                             .buttonStyle(.borderedProminent)
                             .keyboardShortcut(.defaultAction)
                     }
@@ -272,7 +277,7 @@ struct UpdateCheckSheet: View {
                             .font(.title)
                             .foregroundStyle(.orange)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("No se pudo comprobar actualizaciones")
+                            Text(l10n.t(.updateFailedTitle))
                                 .font(.headline)
                             Text(message)
                                 .font(.caption)
@@ -281,10 +286,10 @@ struct UpdateCheckSheet: View {
                     }
 
                     HStack {
-                        Button("Cerrar") { dismiss() }
+                        Button(l10n.t(.commonClose)) { dismiss() }
                             .keyboardShortcut(.cancelAction)
                         Spacer()
-                        Button("Reintentar") { onRetry() }
+                        Button(l10n.t(.commonRetry)) { onRetry() }
                             .buttonStyle(.borderedProminent)
                     }
                 }

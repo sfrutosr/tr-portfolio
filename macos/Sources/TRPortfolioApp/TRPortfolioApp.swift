@@ -25,7 +25,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct TRPortfolioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @AppStorage(LocalizationManager.storageKey) private var storedAppLanguage: String = AppLanguage.system.rawValue
     @ViewState private var coordinator = PortfolioCoordinator()
+    @ViewState private var localization = LocalizationManager()
+
+    private var activeLocale: Locale {
+        (AppLanguage(rawValue: storedAppLanguage) ?? localization.selection).resolve().locale
+    }
 
     var body: some Scene {
         @Bindable var bindableCoordinator = coordinator
@@ -33,6 +39,8 @@ struct TRPortfolioApp: App {
         WindowGroup("TR Portfolio", id: "main") {
             MainWindowView()
                 .environment(coordinator)
+                .environment(localization)
+                .environment(\.locale, localization.locale)
                 .frame(minWidth: 1080, minHeight: 700)
                 .onAppear {
                     let coord = coordinator
@@ -47,7 +55,7 @@ struct TRPortfolioApp: App {
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Buscar actualizaciones…") {
+                Button(localization.t(.menuCheckUpdates)) {
                     Task {
                         await coordinator.buscarActualizaciones(mostrarHoja: true)
                     }
@@ -56,7 +64,7 @@ struct TRPortfolioApp: App {
             }
 
             CommandGroup(after: .newItem) {
-                Button("Importar CSV de Trade Republic…") {
+                Button(localization.t(.menuImportCSV)) {
                     coordinator.showImportCSVSheet = true
                 }
                 .keyboardShortcut("i", modifiers: [.command])
@@ -64,18 +72,18 @@ struct TRPortfolioApp: App {
 
                 Divider()
 
-                Button("Exportar backup (.json)…") {
+                Button(localization.t(.menuExportBackup)) {
                     coordinator.showExportBackupSheet = true
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
 
-                Button("Restaurar backup (.json)…") {
+                Button(localization.t(.menuRestoreBackup)) {
                     coordinator.showRestoreBackupSheet = true
                 }
 
                 Divider()
 
-                Button("Actualizar precios") {
+                Button(localization.t(.menuRefreshPrices)) {
                     Task {
                         await coordinator.actualizarPrecios(perfil: coordinator.activeProfile)
                     }
@@ -84,9 +92,9 @@ struct TRPortfolioApp: App {
                 .disabled(coordinator.isWorking)
             }
 
-            CommandMenu("Navegación") {
+            CommandMenu(localization.t(.menuNavigation)) {
                 ForEach(SidebarSection.allCases) { section in
-                    Button(section.rawValue) {
+                    Button(section.title(lang: localization.resolved)) {
                         coordinator.selectedSection = section
                     }
                     .keyboardShortcut(section.shortcutKey, modifiers: [.command])
@@ -94,14 +102,14 @@ struct TRPortfolioApp: App {
 
                 Divider()
 
-                Button("Buscar en Posiciones") {
+                Button(localization.t(.menuSearchPositions)) {
                     coordinator.enfocarBusquedaPosiciones()
                 }
                 .keyboardShortcut("f", modifiers: [.command])
 
                 Divider()
 
-                Button(coordinator.privacyMode ? "Desactivar Modo Privacidad" : "Activar Modo Privacidad") {
+                Button(coordinator.privacyMode ? localization.t(.menuDisablePrivacy) : localization.t(.menuEnablePrivacy)) {
                     coordinator.privacyMode.toggle()
                 }
                 .keyboardShortcut("p", modifiers: [.command])
@@ -111,6 +119,8 @@ struct TRPortfolioApp: App {
         MenuBarExtra(isInserted: $bindableCoordinator.showMenuBarExtra) {
             MenuBarPopoverView()
                 .environment(coordinator)
+                .environment(localization)
+                .environment(\.locale, localization.locale)
         } label: {
             Image(systemName: "chart.line.uptrend.xyaxis")
         }
@@ -119,6 +129,8 @@ struct TRPortfolioApp: App {
         Settings {
             SettingsView()
                 .environment(coordinator)
+                .environment(localization)
+                .environment(\.locale, activeLocale)
         }
     }
 }

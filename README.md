@@ -1,20 +1,23 @@
+🇪🇸 Español | [🇬🇧 English](README.en.md)
+
 # TR Portfolio — Análisis local y privado de carteras de Trade Republic
 
 Proyecto Open Source **100 % local y privado** (sin backend ni servidores externos) para gestionar, visualizar y analizar carteras de inversión familiares a partir de los archivos CSV exportados de **Trade Republic**.
 
 Incluye dos ediciones dentro del mismo repositorio:
-1. **App nativa para macOS v1.3.0 (`macos/`):** escrita en **Swift, SwiftUI y Swift Charts** (macOS 14+), sin dependencias de Python ni servidores.
+1. **App nativa para macOS v1.4.0 (`macos/`):** escrita en **Swift, SwiftUI y Swift Charts** (macOS 14+), sin dependencias de Python ni servidores.
 2. **Dashboard web local (`index.html`):** HTML, CSS y JavaScript puro con Chart.js que funciona directamente abriendo el archivo vía `file://`.
 
 Todos tus datos permanecen únicamente en tu propio equipo. Ninguna operación, saldo o archivo CSV se envía nunca a ningún servidor.
 
 ---
 
-## App nativa para macOS — v1.3.0 (`macos/`)
+## App nativa para macOS — v1.4.0 (`macos/`)
 
-Disponible en su **versión 1.3.0** con integración estética nativa de macOS (transparencias/vibrancy, barra de herramientas unificada, icono nativo `AppIcon.icns`, notificaciones locales y widget `MenuBarExtra`) lista para compilar y empaquetar como `.app` sin necesidad de instalar Xcode completo (basta con los Command Line Tools de Apple: `xcode-select --install`).
+Disponible en su **versión 1.4.0** con soporte **bilingüe completo (Español / Inglés)** e integración estética nativa de macOS (transparencias/vibrancy, barra de herramientas unificada, icono nativo `AppIcon.icns`, notificaciones locales y widget `MenuBarExtra`) lista para compilar y empaquetar como `.app` sin necesidad de instalar Xcode completo (basta con los Command Line Tools de Apple: `xcode-select --install`).
 
-### Funcionalidades de la app macOS v1.3.0
+### Funcionalidades de la app macOS v1.4.0
+- **Interfaz 100 % bilingüe (Español / Inglés):** selector en **Ajustes (`⌘,`)** entre **Automático (Sistema)**, **Español** y **English** con cambio instantáneo en caliente en toda la app, gráficos, exportación PDF/CSV, notificaciones y barra de menú sin reiniciar.
 - **100 % nativa y sin Python:** SwiftUI + Swift Charts + almacenamiento local atómico en JSON (`~/Library/Application Support/TRPortfolio/portfolio-store.json`) con **sincronización opcional mediante carpeta personalizada / iCloud Drive** desde **Ajustes (`⌘,`)** usando *security-scoped bookmarks*.
 - **Widget en la barra de menú (`MenuBarExtra`):** panel compacto y translúcido en la barra superior de macOS con Patrimonio total (respetando Modo Privacidad), variación del día (`1D`), los 3 principales activos con su variación diaria y botones rápidos para abrir la app o actualizar precios (activable/desactivable desde Ajustes).
 - **Múltiples perfiles aislados y previsualización antes de importar CSV:** crea perfiles independientes y arrastra tus CSV de Trade Republic; antes de guardar nada en disco, una hoja modal te muestra exactamente cuántas **transacciones nuevas**, **duplicadas omitidas** y **errores o filas incompletas** se han detectado para confirmar o cancelar con seguridad.
@@ -67,7 +70,7 @@ swift run TRPortfolioApp
 ./build_app.sh
 ```
 
-El script `macos/build_app.sh` genera `macos/build/TR Portfolio.app` (con firma ad-hoc local, icono nativo `AppIcon.icns`, lista para arrastrar a `/Applications`) y `macos/build/TR-Portfolio-v1.3.0-macOS.zip`. Más detalles en [macos/README.md](macos/README.md).
+El script `macos/build_app.sh` genera `macos/build/TR Portfolio.app` (con firma ad-hoc local, icono nativo `AppIcon.icns`, lista para arrastrar a `/Applications`) y `macos/build/TR-Portfolio-v1.4.0-macOS.zip`. Más detalles en [macos/README.md](macos/README.md) y [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

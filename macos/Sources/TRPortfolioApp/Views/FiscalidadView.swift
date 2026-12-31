@@ -4,11 +4,12 @@ import UniformTypeIdentifiers
 
 struct FiscalidadView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
     let perfil: Perfil
 
-    @ViewState private var selectedYear: Int? = nil // nil = Todos los años
+    @ViewState private var selectedYear: Int? = nil
     @ViewState private var hoveredSaleID: String?
     @ViewState private var showExportCSV = false
     @ViewState private var showExportPDF = false
@@ -24,8 +25,9 @@ struct FiscalidadView: View {
             .lowercased()
             .replacingOccurrences(of: " ", with: "-")
             .filter { $0.isLetter || $0.isNumber || $0 == "-" }
-        let suffix = selectedYear.map(String.init) ?? "todos"
-        return "informe-fiscal-\(safeProfile.isEmpty ? "cartera" : safeProfile)-\(suffix).\(ext)"
+        let suffix = selectedYear.map(String.init) ?? (l10n.resolved == .en ? "all" : "todos")
+        let prefix = l10n.resolved == .en ? "tax-report" : "informe-fiscal"
+        return "\(prefix)-\(safeProfile.isEmpty ? "portfolio" : safeProfile)-\(suffix).\(ext)"
     }
 
     var body: some View {
@@ -33,20 +35,19 @@ struct FiscalidadView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // Cabecera con selector de ejercicio fiscal
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Resumen fiscal anual (IRPF · FIFO)")
+                        Text(l10n.t(.fiscalTitle))
                             .font(.title3.bold())
-                        Text("Ganancias/pérdidas patrimoniales cerradas e ingresos pasivos del ejercicio")
+                        Text(l10n.t(.fiscalSubtitle))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
 
                     Spacer()
 
-                    Picker("Ejercicio", selection: $selectedYear) {
-                        Text("Todos los años").tag(Int?.none)
+                    Picker(l10n.t(.fiscalYearPicker), selection: $selectedYear) {
+                        Text(l10n.t(.fiscalAllYears)).tag(Int?.none)
                         ForEach(report.availableYears, id: \.self) { yr in
                             Text(String(yr)).tag(Int?.some(yr))
                         }
@@ -56,69 +57,70 @@ struct FiscalidadView: View {
 
                     Menu {
                         Button {
-                            pdfExportDoc = FiscalPDFDocument(report: report, profileName: perfil.nombre)
+                            pdfExportDoc = FiscalPDFDocument(report: report, profileName: perfil.nombre, lang: l10n.resolved)
                             showExportPDF = true
                         } label: {
-                            Label("Exportar informe en PDF…", systemImage: "doc.richtext")
+                            Label(l10n.t(.fiscalExportPDF), systemImage: "doc.richtext")
                         }
 
                         Button {
-                            csvExportDoc = FiscalCSVDocument(report: report, profileName: perfil.nombre)
+                            csvExportDoc = FiscalCSVDocument(report: report, profileName: perfil.nombre, lang: l10n.resolved)
                             showExportCSV = true
                         } label: {
-                            Label("Exportar informe en CSV…", systemImage: "tablecells")
+                            Label(l10n.t(.fiscalExportCSV), systemImage: "tablecells")
                         }
                     } label: {
-                        Label("Exportar informe", systemImage: "square.and.arrow.up")
+                        Label(l10n.t(.fiscalExportMenu), systemImage: "square.and.arrow.up")
                     }
                     .menuStyle(.borderedButton)
                     .fixedSize()
-                    .help("Exportar el resumen fiscal del ejercicio seleccionado en PDF o CSV")
+                    .help(l10n.t(.fiscalExportHelp))
                 }
 
-                // Tarjetas KPI fiscales
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 14)], spacing: 14) {
+                    let lotWord = report.closedSales.count == 1
+                        ? l10n.t(.fiscalKpiFIFOLotSingular)
+                        : l10n.t(.fiscalKpiFIFOLotPlural)
                     fiscalKPICard(
-                        title: "Ganancia/Pérdida FIFO",
+                        title: l10n.t(.fiscalKpiFIFOTitle),
                         value: report.closedSales.isEmpty
-                            ? TRFormatters.formatEUR(0, privacy: privacy)
-                            : TRFormatters.formatSignedEUR(report.totalCapitalGain, privacy: privacy),
+                            ? l10n.eur(0, privacy: privacy)
+                            : l10n.signedEur(report.totalCapitalGain, privacy: privacy),
                         valueColor: report.closedSales.isEmpty
                             ? .primary
                             : (report.totalCapitalGain >= 0 ? positiveColor : negativeColor),
-                        subtitle: "\(report.closedSales.count) \(report.closedSales.count == 1 ? "lote vendido" : "lotes vendidos") · Adq: \(TRFormatters.formatEUR(report.totalAcquisition, privacy: privacy))"
+                        subtitle: l10n.t(.fiscalKpiFIFOSubFmt, report.closedSales.count, lotWord, l10n.eur(report.totalAcquisition, privacy: privacy))
                     )
 
                     fiscalKPICard(
-                        title: "Dividendos (bruto)",
-                        value: TRFormatters.formatEUR(report.dividendsGross, privacy: privacy),
+                        title: l10n.t(.fiscalKpiDivTitle),
+                        value: l10n.eur(report.dividendsGross, privacy: privacy),
                         valueColor: .primary,
-                        subtitle: "Ret: \(TRFormatters.formatEUR(report.dividendsTax, privacy: privacy)) · Neto: \(TRFormatters.formatEUR(report.dividendsNet, privacy: privacy)) (\(report.dividendsCount))"
+                        subtitle: l10n.t(.fiscalKpiTaxNetFmt, l10n.eur(report.dividendsTax, privacy: privacy), l10n.eur(report.dividendsNet, privacy: privacy), report.dividendsCount)
                     )
 
                     fiscalKPICard(
-                        title: "Intereses (bruto)",
-                        value: TRFormatters.formatEUR(report.interestGross, privacy: privacy),
+                        title: l10n.t(.fiscalKpiIntTitle),
+                        value: l10n.eur(report.interestGross, privacy: privacy),
                         valueColor: .primary,
-                        subtitle: "Ret: \(TRFormatters.formatEUR(report.interestTax, privacy: privacy)) · Neto: \(TRFormatters.formatEUR(report.interestNet, privacy: privacy)) (\(report.interestCount))"
+                        subtitle: l10n.t(.fiscalKpiTaxNetFmt, l10n.eur(report.interestTax, privacy: privacy), l10n.eur(report.interestNet, privacy: privacy), report.interestCount)
                     )
 
                     fiscalKPICard(
-                        title: "Total ingresos pasivos",
-                        value: TRFormatters.formatEUR(report.passiveTotalGross, privacy: privacy),
+                        title: l10n.t(.fiscalKpiPassiveTotalTitle),
+                        value: l10n.eur(report.passiveTotalGross, privacy: privacy),
                         valueColor: report.passiveTotalGross > 0 ? positiveColor : .primary,
-                        subtitle: "Retenciones: \(TRFormatters.formatEUR(report.passiveTotalTax, privacy: privacy)) · Neto: \(TRFormatters.formatEUR(report.passiveTotalNet, privacy: privacy))"
+                        subtitle: l10n.t(.fiscalKpiPassiveSubFmt, l10n.eur(report.passiveTotalTax, privacy: privacy), l10n.eur(report.passiveTotalNet, privacy: privacy))
                     )
                 }
 
-                // Ventas cerradas FIFO con tabla limpia sin cajas rígidas
                 VStack(spacing: 0) {
                     HStack {
-                        Text("Ventas cerradas (criterio FIFO)")
+                        Text(l10n.t(.fiscalClosedSalesTitle))
                             .font(.headline)
                         Spacer()
                         if !report.closedSales.isEmpty {
-                            Text("Transmisión total: \(TRFormatters.formatEUR(report.totalTransmission, privacy: privacy))")
+                            Text(l10n.t(.fiscalTotalTransmissionFmt, l10n.eur(report.totalTransmission, privacy: privacy)))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -133,7 +135,7 @@ struct FiscalidadView: View {
                             Image(systemName: "doc.text.magnifyingglass")
                                 .font(.title2)
                                 .foregroundStyle(.secondary)
-                            Text("No hay ventas cerradas (SELL) en el ejercicio seleccionado.")
+                            Text(l10n.t(.fiscalNoSales))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -141,19 +143,18 @@ struct FiscalidadView: View {
                         .padding(36)
                     } else {
                         Divider().opacity(TRTheme.subtleDividerOpacity)
-                        // Cabecera de columnas
                         HStack(spacing: 12) {
-                            Text("COMPRA / VENTA")
+                            Text(l10n.t(.fiscalColBuySell))
                                 .frame(width: 112, alignment: .leading)
-                            Text("ACTIVO")
+                            Text(l10n.t(.fiscalColAsset))
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("TÍTULOS")
+                            Text(l10n.t(.fiscalColShares))
                                 .frame(width: 96, alignment: .trailing)
-                            Text("ADQUISICIÓN")
+                            Text(l10n.t(.fiscalColAcquisition))
                                 .frame(width: 112, alignment: .trailing)
-                            Text("TRANSMISIÓN")
+                            Text(l10n.t(.fiscalColTransmission))
                                 .frame(width: 112, alignment: .trailing)
-                            Text("RESULTADO")
+                            Text(l10n.t(.fiscalColResult))
                                 .frame(width: 112, alignment: .trailing)
                         }
                         .font(.caption2.weight(.semibold))
@@ -169,10 +170,10 @@ struct FiscalidadView: View {
                             ForEach(Array(report.closedSales.enumerated()), id: \.element.id) { idx, row in
                                 HStack(spacing: 12) {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(TRFormatters.formatISODateToES(row.sellDateISO))
+                                        Text(l10n.date(row.sellDateISO))
                                             .font(.subheadline.weight(.semibold))
                                             .monospacedDigit()
-                                        Text("C: \(TRFormatters.formatISODateToES(row.buyDateISO))")
+                                        Text(l10n.t(.fiscalBuyPrefixFmt, l10n.date(row.buyDateISO)))
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
@@ -184,26 +185,26 @@ struct FiscalidadView: View {
                                             .font(.body.weight(.semibold))
                                             .lineLimit(1)
                                         Text(row.comisionesIncluidas > 0
-                                             ? "\(row.simbolo) · Com: \(TRFormatters.formatEUR(row.comisionesIncluidas, privacy: privacy))"
+                                             ? "\(row.simbolo) · \(l10n.t(.feesPrefixFmt, l10n.eur(row.comisionesIncluidas, privacy: privacy)))"
                                              : row.simbolo)
                                             .font(.caption.monospaced())
                                             .foregroundStyle(.secondary)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                                    Text(TRFormatters.formatShares(row.participaciones))
+                                    Text(l10n.shares(row.participaciones))
                                         .monospacedDigit()
                                         .frame(width: 96, alignment: .trailing)
 
-                                    Text(TRFormatters.formatEUR(row.valorAdquisicion, privacy: privacy))
+                                    Text(l10n.eur(row.valorAdquisicion, privacy: privacy))
                                         .monospacedDigit()
                                         .frame(width: 112, alignment: .trailing)
 
-                                    Text(TRFormatters.formatEUR(row.valorTransmision, privacy: privacy))
+                                    Text(l10n.eur(row.valorTransmision, privacy: privacy))
                                         .monospacedDigit()
                                         .frame(width: 112, alignment: .trailing)
 
-                                    Text(TRFormatters.formatSignedEUR(row.resultadoEur, privacy: privacy))
+                                    Text(l10n.signedEur(row.resultadoEur, privacy: privacy))
                                         .fontWeight(.semibold)
                                         .foregroundStyle(row.resultadoEur >= 0 ? positiveColor : negativeColor)
                                         .monospacedDigit()
@@ -228,13 +229,13 @@ struct FiscalidadView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .trCard(cornerRadius: 16)
 
-                Text("Resumen informativo basado en método FIFO sobre tus CSV importados (incluyendo splits y comisiones). Verifica siempre con el informe fiscal oficial de Trade Republic antes de presentar el IRPF.")
+                Text(l10n.t(.fiscalDisclaimer))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding(24)
         }
-        .navigationTitle("Fiscalidad · \(perfil.nombre)")
+        .navigationTitle(l10n.t(.navFiscalidadFmt, perfil.nombre))
         .fileExporter(
             isPresented: $showExportPDF,
             document: pdfExportDoc,
@@ -244,9 +245,9 @@ struct FiscalidadView: View {
             switch result {
             case .success(let url):
                 coordinator.errorMessage = nil
-                coordinator.statusMessage = "Informe fiscal PDF exportado en \(url.lastPathComponent)"
+                coordinator.statusMessage = l10n.t(.fiscalExportPDFSuccessFmt, url.lastPathComponent)
             case .failure(let error):
-                coordinator.errorMessage = "Error al exportar informe PDF: \(error.localizedDescription)"
+                coordinator.errorMessage = l10n.t(.fiscalExportPDFErrorFmt, error.localizedDescription)
             }
         }
         .background(
@@ -260,9 +261,9 @@ struct FiscalidadView: View {
                     switch result {
                     case .success(let url):
                         coordinator.errorMessage = nil
-                        coordinator.statusMessage = "Informe fiscal CSV exportado en \(url.lastPathComponent)"
+                        coordinator.statusMessage = l10n.t(.fiscalExportCSVSuccessFmt, url.lastPathComponent)
                     case .failure(let error):
-                        coordinator.errorMessage = "Error al exportar informe CSV: \(error.localizedDescription)"
+                        coordinator.errorMessage = l10n.t(.fiscalExportCSVErrorFmt, error.localizedDescription)
                     }
                 }
         )

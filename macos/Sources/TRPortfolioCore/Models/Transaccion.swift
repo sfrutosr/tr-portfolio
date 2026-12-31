@@ -11,16 +11,18 @@ public enum TipoTransaccion: String, Codable, CaseIterable, Sendable {
     case transferIn = "TRANSFER_IN"
     case transferOut = "TRANSFER_OUT"
 
-    public var etiqueta: String {
+    public var etiqueta: String { etiqueta(lang: .es) }
+
+    public func etiqueta(lang: ResolvedLanguage) -> String {
         switch self {
-        case .buy: return "Compra"
-        case .sell: return "Venta"
-        case .dividend: return "Dividendo"
-        case .interestPayment: return "Intereses"
-        case .benefitsSaveback: return "Saveback"
-        case .stockperk: return "Stockperk"
-        case .transferIn: return "Transferencia +"
-        case .transferOut: return "Transferencia -"
+        case .buy: return L10n.tr(.txBuy, lang: lang)
+        case .sell: return L10n.tr(.txSell, lang: lang)
+        case .dividend: return L10n.tr(.txDividend, lang: lang)
+        case .interestPayment: return L10n.tr(.txInterest, lang: lang)
+        case .benefitsSaveback: return L10n.tr(.txSaveback, lang: lang)
+        case .stockperk: return L10n.tr(.txStockperk, lang: lang)
+        case .transferIn: return L10n.tr(.txTransferIn, lang: lang)
+        case .transferOut: return L10n.tr(.txTransferOut, lang: lang)
         }
     }
 

@@ -504,26 +504,27 @@ public enum FiscalExportEngine {
     public static func generateCSV(
         report: FiscalYearReport,
         profileName: String,
-        generatedAt: Date = Date()
+        generatedAt: Date = Date(),
+        lang: ResolvedLanguage = .es
     ) -> String {
         let df = DateFormatter()
         df.locale = Locale(identifier: "en_US_POSIX")
         df.dateFormat = "yyyy-MM-dd HH:mm"
 
-        let yearLabel = report.selectedYear.map(String.init) ?? "Todos los años"
+        let yearLabel = report.selectedYear.map(String.init) ?? L10n.tr(.fiscalAllYears, lang: lang)
         var lines: [String] = []
 
-        lines.append("TR Portfolio - Informe Fiscal Anual (IRPF / FIFO)")
-        lines.append("Perfil,\(escapeCSV(profileName))")
-        lines.append("Ejercicio,\(escapeCSV(yearLabel))")
-        lines.append("Generado,\(escapeCSV(df.string(from: generatedAt)))")
+        lines.append(L10n.tr(.csvHeaderTitle, lang: lang))
+        lines.append("\(L10n.tr(.csvLabelProfile, lang: lang)),\(escapeCSV(profileName))")
+        lines.append("\(L10n.tr(.csvLabelYear, lang: lang)),\(escapeCSV(yearLabel))")
+        lines.append("\(L10n.tr(.csvLabelGenerated, lang: lang)),\(escapeCSV(df.string(from: generatedAt)))")
         lines.append("")
 
         // Sección 1: Ventas cerradas FIFO
-        lines.append("VENTAS CERRADAS (FIFO)")
-        lines.append("Fecha Compra,Fecha Venta,Activo,ISIN,Titulos,Valor Adquisicion (EUR),Valor Transmision (EUR),Comisiones (EUR),Resultado (EUR)")
+        lines.append(L10n.tr(.csvSectionSales, lang: lang))
+        lines.append(L10n.tr(.csvSalesColumns, lang: lang))
         if report.closedSales.isEmpty {
-            lines.append("Sin ventas cerradas en el ejercicio seleccionado,,,,,,,,")
+            lines.append(L10n.tr(.csvNoSalesRow, lang: lang))
         } else {
             for row in report.closedSales {
                 let cols = [
@@ -541,7 +542,7 @@ public enum FiscalExportEngine {
             }
             let totalFees = report.closedSales.reduce(0.0) { $0 + $1.comisionesIncluidas }
             lines.append([
-                "TOTAL FIFO",
+                L10n.tr(.pdfTotalFIFO, lang: lang),
                 "",
                 "",
                 "",
@@ -556,11 +557,14 @@ public enum FiscalExportEngine {
         lines.append("")
 
         // Sección 2: Ingresos pasivos del ejercicio
-        lines.append("RESUMEN DE INGRESOS PASIVOS")
-        lines.append("Concepto,Operaciones,Bruto (EUR),Retencion (EUR),Neto (EUR)")
-        lines.append("Dividendos,\(report.dividendsCount),\(fmtDecimal(report.dividendsGross)),\(fmtDecimal(report.dividendsTax)),\(fmtDecimal(report.dividendsNet))")
-        lines.append("Intereses de liquidez,\(report.interestCount),\(fmtDecimal(report.interestGross)),\(fmtDecimal(report.interestTax)),\(fmtDecimal(report.interestNet))")
-        lines.append("Total ingresos pasivos,\(report.dividendsCount + report.interestCount),\(fmtDecimal(report.passiveTotalGross)),\(fmtDecimal(report.passiveTotalTax)),\(fmtDecimal(report.passiveTotalNet))")
+        lines.append(L10n.tr(.csvSectionPassive, lang: lang))
+        lines.append(L10n.tr(.csvPassiveColumns, lang: lang))
+        let divLabel = lang == .en ? "Dividends" : "Dividendos"
+        let intLabel = L10n.tr(.pdfRowInterest, lang: lang)
+        let totLabel = L10n.tr(.pdfRowPassiveTotal, lang: lang)
+        lines.append("\(escapeCSV(divLabel)),\(report.dividendsCount),\(fmtDecimal(report.dividendsGross)),\(fmtDecimal(report.dividendsTax)),\(fmtDecimal(report.dividendsNet))")
+        lines.append("\(escapeCSV(intLabel)),\(report.interestCount),\(fmtDecimal(report.interestGross)),\(fmtDecimal(report.interestTax)),\(fmtDecimal(report.interestNet))")
+        lines.append("\(escapeCSV(totLabel)),\(report.dividendsCount + report.interestCount),\(fmtDecimal(report.passiveTotalGross)),\(fmtDecimal(report.passiveTotalTax)),\(fmtDecimal(report.passiveTotalNet))")
 
         return lines.joined(separator: "\n") + "\n"
     }

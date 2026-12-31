@@ -1,4 +1,4 @@
-# TR Portfolio — App nativa para macOS (v1.3.0)
+# TR Portfolio — App nativa para macOS (v1.4.0)
 
 Aplicación **100 % nativa para macOS 14+** escrita en **Swift, SwiftUI y Swift Charts**, sin dependencias externas, sin Python y sin servidores de terceros.
 
@@ -31,7 +31,7 @@ swift run TRPortfolioApp
 
 ---
 
-## Empaquetar como `.app` nativa (v1.3.0 Release)
+## Empaquetar como `.app` nativa (v1.4.0 Release)
 
 El script `build_app.sh` compila en modo `release`, ensambla el paquete `build/TR Portfolio.app` (con icono nativo `AppIcon.icns` y firma ad-hoc local) y genera un `.zip` listo para GitHub Releases:
 
@@ -42,11 +42,13 @@ cd macos
 
 Al terminar tendrás:
 - `macos/build/TR Portfolio.app` → arrástralo directamente a `/Applications` o ejecútalo con `open "build/TR Portfolio.app"`.
-- `macos/build/TR-Portfolio-v1.3.0-macOS.zip` → listo para subir a GitHub Releases.
+- `macos/build/TR-Portfolio-v1.4.0-macOS.zip` → listo para subir a GitHub Releases.
 
 ---
 
-## Novedades v1.3.0 y funcionalidades
+## Novedades v1.4.0 y funcionalidades
+
+- **Soporte bilingüe completo (Español / Inglés):** selector **Automático (Sistema) | Español | English** en **Ajustes (`⌘,`)** con aplicación instantánea en caliente en todas las vistas, gráficos, exportación PDF/CSV, notificaciones locales y `MenuBarExtra`.
 
 - **Exposición por divisa y tipo de activo:** panel minimalista en **Resumen** con barras horizontales por divisa de cotización (`EUR`, `USD`, `HKD`…) y tipo de activo (`ETF`, `Acciones`, `Cripto`, `Materias primas / Oro`, editable por activo), respetando el Modo Privacidad.
 - **Alertas locales (`UserNotifications`):** alertas de precio objetivo en `€` (en Ajustes o en el detalle de cada activo) y alerta de desviación de rebalanceo (`±%`), 100 % locales y sin repeticiones en bucle.

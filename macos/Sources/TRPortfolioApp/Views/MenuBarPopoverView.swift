@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 import TRPortfolioCore
 
-/// Popover compacto y translúcido del widget en la barra de menú de macOS (`MenuBarExtra`).
 struct MenuBarPopoverView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openWindow) private var openWindow
 
@@ -14,9 +14,8 @@ struct MenuBarPopoverView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let perfil = coordinator.activeProfile {
                 let resumen = coordinator.calcularResumen(perfil: perfil)
-                let series1D = coordinator.calcularSerieTemporal(perfil: perfil, range: .oneDay)
+                let series1D = coordinator.calcularSerieTemporal(perfil: perfil, range: .oneDay, lang: l10n.resolved)
 
-                // Cabecera
                 HStack(spacing: 8) {
                     Image(systemName: "chart.line.uptrend.xyaxis")
                         .font(.subheadline.weight(.semibold))
@@ -42,12 +41,11 @@ struct MenuBarPopoverView: View {
                             .background(Color.primary.opacity(0.06), in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .help(privacy ? "Desactivar Modo Privacidad" : "Activar Modo Privacidad")
+                    .help(privacy ? l10n.t(.menuDisablePrivacy) : l10n.t(.menuEnablePrivacy))
                 }
 
-                // Patrimonio total + variación 1D
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(resumen.valorActualTotal.map { TRFormatters.formatEUR($0, privacy: privacy) } ?? "—")
+                    Text(resumen.valorActualTotal.map { l10n.eur($0, privacy: privacy) } ?? "—")
                         .font(.system(size: 24, weight: .bold))
                         .monospacedDigit()
 
@@ -56,11 +54,11 @@ struct MenuBarPopoverView: View {
                         HStack(spacing: 5) {
                             Image(systemName: deltaEur >= 0 ? "arrow.up.right" : "arrow.down.right")
                                 .font(.caption2.bold())
-                            Text(TRFormatters.formatSignedEUR(deltaEur, privacy: privacy))
+                            Text(l10n.signedEur(deltaEur, privacy: privacy))
                                 .font(.caption.bold())
                                 .monospacedDigit()
                             if let pct = series1D.deltaPct {
-                                Text("(\(TRFormatters.formatPercent(pct, signed: true)))")
+                                Text("(\(l10n.pct(pct, signed: true)))")
                                     .font(.caption.weight(.semibold))
                                     .monospacedDigit()
                             }
@@ -72,15 +70,15 @@ struct MenuBarPopoverView: View {
                     } else if let pnl = resumen.rentabilidadNoRealizadaEur {
                         let col = pnl >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
                         HStack(spacing: 5) {
-                            Text(TRFormatters.formatSignedEUR(pnl, privacy: privacy))
+                            Text(l10n.signedEur(pnl, privacy: privacy))
                                 .font(.caption.bold())
                                 .monospacedDigit()
                             if let pct = resumen.rentabilidadNoRealizadaPct {
-                                Text("(\(TRFormatters.formatPercent(pct, signed: true)))")
+                                Text("(\(l10n.pct(pct, signed: true)))")
                                     .font(.caption.weight(.semibold))
                                     .monospacedDigit()
                             }
-                            Text("· Total")
+                            Text(l10n.t(.menuBarTotalLabel))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -88,13 +86,12 @@ struct MenuBarPopoverView: View {
                     }
                 }
 
-                // Top 3 principales activos con variación diaria
                 let top3 = Array(resumen.posiciones.prefix(3))
                 if !top3.isEmpty {
                     Divider().opacity(TRTheme.subtleDividerOpacity)
 
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("PRINCIPALES ACTIVOS")
+                        Text(l10n.t(.menuBarTopAssets))
                             .font(.caption2.weight(.semibold))
                             .tracking(0.4)
                             .foregroundStyle(.secondary)
@@ -107,7 +104,7 @@ struct MenuBarPopoverView: View {
                                         .font(.caption.weight(.semibold))
                                         .lineLimit(1)
                                         .truncationMode(.tail)
-                                    Text("\(pos.tickerYahoo.isEmpty ? pos.simbolo : pos.tickerYahoo) · \(TRFormatters.formatPercent(pos.pesoCarteraPct))")
+                                    Text("\(pos.tickerYahoo.isEmpty ? pos.simbolo : pos.tickerYahoo) · \(l10n.pct(pos.pesoCarteraPct))")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
@@ -116,12 +113,12 @@ struct MenuBarPopoverView: View {
                                 Spacer()
 
                                 VStack(alignment: .trailing, spacing: 1) {
-                                    Text(pos.valorActual.map { TRFormatters.formatEUR($0, privacy: privacy) } ?? "—")
+                                    Text(pos.valorActual.map { l10n.eur($0, privacy: privacy) } ?? "—")
                                         .font(.caption.weight(.semibold))
                                         .monospacedDigit()
                                     if let dayPct {
                                         let col = dayPct >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
-                                        Text(TRFormatters.formatPercent(dayPct, signed: true))
+                                        Text(l10n.pct(dayPct, signed: true))
                                             .font(.caption2.weight(.semibold))
                                             .foregroundStyle(col)
                                             .monospacedDigit()
@@ -139,7 +136,7 @@ struct MenuBarPopoverView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("TR Portfolio")
                         .font(.headline)
-                    Text("Abre la app para crear tu primer perfil e importar tus CSV de Trade Republic.")
+                    Text(l10n.t(.menuBarEmptyPrompt))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -147,12 +144,11 @@ struct MenuBarPopoverView: View {
 
             Divider().opacity(TRTheme.subtleDividerOpacity)
 
-            // Botones de acción rápida
             HStack(spacing: 8) {
                 Button {
                     openMainWindow()
                 } label: {
-                    Label("Abrir TR Portfolio", systemImage: "macwindow")
+                    Label(l10n.t(.menuBarOpenApp), systemImage: "macwindow")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -174,16 +170,17 @@ struct MenuBarPopoverView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(coordinator.isWorking)
-                .help("Actualizar precios en EUR")
+                .help(l10n.t(.menuBarRefreshHelp))
             }
 
             if let updated = coordinator.ultimaActualizacionPrecios {
                 HStack {
-                    Text("Actualizado: \(updated.formatted(date: .omitted, time: .shortened))")
+                    let timeStr = updated.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(l10n.locale))
+                    Text(l10n.t(.menuBarUpdatedFmt, timeStr))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Salir") {
+                    Button(l10n.t(.commonQuit)) {
                         NSApp.terminate(nil)
                     }
                     .buttonStyle(.plain)

@@ -2,13 +2,11 @@ import Charts
 import SwiftUI
 import TRPortfolioCore
 
-/// Hoja modal nativa con diseño translúcido de macOS que muestra el detalle completo de un activo:
-/// KPIs, gráfico individual en Swift Charts (1D..Todo) con línea horizontal punteada del precio medio
-/// de compra, e historial completo de movimientos (compras, ventas, splits, dividendos y Saveback).
 struct AssetDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
 
     let perfil: Perfil
     let position: PosicionAgregada
@@ -26,7 +24,7 @@ struct AssetDetailSheet: View {
     }
 
     private var priceSeries: AssetPriceSeries {
-        AssetDetailEngine.computePriceSeries(mapeo: mapeo, range: range)
+        AssetDetailEngine.computePriceSeries(mapeo: mapeo, range: range, lang: l10n.resolved)
     }
 
     private var movements: [AssetMovementRow] {
@@ -61,7 +59,6 @@ struct AssetDetailSheet: View {
         let movs = movements
 
         VStack(spacing: 0) {
-            // Cabecera superior
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(position.nombre)
@@ -79,10 +76,10 @@ struct AssetDetailSheet: View {
                             TRBadgePill(text: fx, color: .blue)
                         }
                         if position.factorSplitCombinado != 1 {
-                            TRBadgePill(text: "Split \(Int(position.factorSplitCombinado)):1", color: .orange)
+                            TRBadgePill(text: l10n.t(.badgeSplitFmt, Int(position.factorSplitCombinado)), color: .orange)
                         }
                         if position.costeAjustadoManual {
-                            TRBadgePill(text: "Coste ajustado", color: .purple)
+                            TRBadgePill(text: l10n.t(.badgeCostAdjusted), color: .purple)
                         }
                     }
                 }
@@ -107,43 +104,41 @@ struct AssetDetailSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    // Tira de KPIs del activo
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 12) {
                         miniKPI(
-                            title: "Títulos",
-                            value: TRFormatters.formatShares(position.participaciones),
-                            sub: "Peso: \(TRFormatters.formatPercent(position.pesoCarteraPct))"
+                            title: l10n.t(.detailShares),
+                            value: l10n.shares(position.participaciones),
+                            sub: l10n.t(.detailWeightFmt, l10n.pct(position.pesoCarteraPct))
                         )
                         miniKPI(
-                            title: "Precio medio",
-                            value: TRFormatters.formatEUR(position.precioMedioCompra),
-                            sub: "Invertido: \(TRFormatters.formatEUR(position.capitalInvertido, privacy: privacy))"
+                            title: l10n.t(.detailAvgPrice),
+                            value: l10n.eur(position.precioMedioCompra),
+                            sub: l10n.t(.detailInvestedFmt, l10n.eur(position.capitalInvertido, privacy: privacy))
                         )
                         miniKPI(
-                            title: "Valor actual",
-                            value: position.valorActual.map { TRFormatters.formatEUR($0, privacy: privacy) } ?? "—",
-                            sub: "Precio: \(position.precioActual.map { TRFormatters.formatEUR($0) } ?? "—")"
+                            title: l10n.t(.detailCurrentValue),
+                            value: position.valorActual.map { l10n.eur($0, privacy: privacy) } ?? "—",
+                            sub: l10n.t(.detailPriceFmt, position.precioActual.map { l10n.eur($0) } ?? "—")
                         )
                         let pnlCol: Color = (position.rentabilidadEur ?? 0) >= 0
                             ? TRTheme.positive(colorScheme)
                             : TRTheme.negative(colorScheme)
                         miniKPI(
-                            title: "Rentabilidad",
-                            value: position.rentabilidadEur.map { TRFormatters.formatSignedEUR($0, privacy: privacy) } ?? "—",
+                            title: l10n.t(.detailReturn),
+                            value: position.rentabilidadEur.map { l10n.signedEur($0, privacy: privacy) } ?? "—",
                             valueColor: position.rentabilidadEur != nil ? pnlCol : .primary,
-                            sub: position.rentabilidadPct.map { TRFormatters.formatPercent($0, signed: true) } ?? "—"
+                            sub: position.rentabilidadPct.map { l10n.pct($0, signed: true) } ?? "—"
                         )
                     }
 
-                    // Gráfico individual del activo en Swift Charts
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text("Evolución del precio")
+                            Text(l10n.t(.detailPriceEvolution))
                                 .font(.headline)
                             Spacer()
                             if series.hasHistory, let dEur = series.deltaEur {
-                                let dPct = series.deltaPct.map { " (\(TRFormatters.formatPercent($0, signed: true)))" } ?? ""
-                                Text("\(TRFormatters.formatSignedEUR(dEur))\(dPct) · \(range.descripcion)")
+                                let dPct = series.deltaPct.map { " (\(l10n.pct($0, signed: true)))" } ?? ""
+                                Text("\(l10n.signedEur(dEur))\(dPct) · \(range.descripcion(lang: l10n.resolved))")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(trendColor)
                                     .monospacedDigit()
@@ -160,13 +155,12 @@ struct AssetDetailSheet: View {
                             let maxIdx = max(1, series.points.count - 1)
                             ZStack(alignment: .topLeading) {
                                 Chart {
-                                    // Línea horizontal punteada con el precio medio de compra del usuario
                                     if position.precioMedioCompra > 0 {
-                                        RuleMark(y: .value("Precio medio", position.precioMedioCompra))
+                                        RuleMark(y: .value("Avg", position.precioMedioCompra))
                                             .foregroundStyle(Color.orange.opacity(0.65))
                                             .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
                                             .annotation(position: .top, alignment: .trailing) {
-                                                Text("P. medio \(TRFormatters.formatEUR(position.precioMedioCompra))")
+                                                Text(l10n.t(.detailAvgPriceTagFmt, l10n.eur(position.precioMedioCompra)))
                                                     .font(.caption2.weight(.semibold))
                                                     .foregroundStyle(.orange)
                                                     .padding(.horizontal, 6)
@@ -177,16 +171,16 @@ struct AssetDetailSheet: View {
 
                                     ForEach(series.points) { pt in
                                         LineMark(
-                                            x: .value("Índice", pt.index),
-                                            y: .value("Precio", pt.priceEUR)
+                                            x: .value("Index", pt.index),
+                                            y: .value("Price", pt.priceEUR)
                                         )
                                         .foregroundStyle(trendColor)
                                         .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
 
                                         AreaMark(
-                                            x: .value("Índice", pt.index),
+                                            x: .value("Index", pt.index),
                                             yStart: .value("Base", yDomain.lowerBound),
-                                            yEnd: .value("Precio", pt.priceEUR)
+                                            yEnd: .value("Price", pt.priceEUR)
                                         )
                                         .foregroundStyle(
                                             LinearGradient(
@@ -204,7 +198,7 @@ struct AssetDetailSheet: View {
                                             .lineStyle(StrokeStyle(lineWidth: 1))
                                         PointMark(
                                             x: .value("Hover", hp.index),
-                                            y: .value("PrecioHover", hp.priceEUR)
+                                            y: .value("HoverPrice", hp.priceEUR)
                                         )
                                         .symbolSize(44)
                                         .foregroundStyle(trendColor)
@@ -241,7 +235,7 @@ struct AssetDetailSheet: View {
                                         Text(hp.tooltipLabel)
                                             .font(.caption2.weight(.semibold))
                                             .foregroundStyle(.secondary)
-                                        Text(TRFormatters.formatEUR(hp.priceEUR))
+                                        Text(l10n.eur(hp.priceEUR))
                                             .font(.caption.bold())
                                             .monospacedDigit()
                                     }
@@ -258,7 +252,6 @@ struct AssetDetailSheet: View {
                             }
                         }
 
-                        // Selectores de rango 1D..Todo
                         HStack {
                             HStack(spacing: 4) {
                                 ForEach(HeroChartRange.allCases) { item in
@@ -267,7 +260,7 @@ struct AssetDetailSheet: View {
                                         hoveredIdx = nil
                                         range = item
                                     } label: {
-                                        Text(item.pillLabel)
+                                        Text(item.pillLabel(lang: l10n.resolved))
                                             .font(.caption.weight(.semibold))
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 4)
@@ -287,13 +280,11 @@ struct AssetDetailSheet: View {
                     .padding(16)
                     .trCard(cornerRadius: 14)
 
-                    // Clasificación de tipo de activo y alertas locales de precio (v1.3.0)
                     assetTypeAndAlertsSection
 
-                    // Historial de movimientos del activo
                     VStack(spacing: 0) {
                         HStack {
-                            Text("Historial de movimientos (\(movs.count))")
+                            Text(l10n.t(.detailMovementsTitleFmt, movs.count))
                                 .font(.headline)
                             Spacer()
                         }
@@ -303,17 +294,17 @@ struct AssetDetailSheet: View {
                         Divider().opacity(TRTheme.subtleDividerOpacity)
 
                         if movs.isEmpty {
-                            Text("Sin movimientos registrados.")
+                            Text(l10n.t(.detailNoMovements))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .padding(24)
                         } else {
                             HStack(spacing: 10) {
-                                Text("FECHA").frame(width: 84, alignment: .leading)
-                                Text("TIPO").frame(width: 112, alignment: .leading)
-                                Text("TÍTULOS").frame(maxWidth: .infinity, alignment: .trailing)
-                                Text("PRECIO").frame(width: 96, alignment: .trailing)
-                                Text("IMPORTE").frame(width: 106, alignment: .trailing)
+                                Text(l10n.t(.detailColDate)).frame(width: 84, alignment: .leading)
+                                Text(l10n.t(.detailColType)).frame(width: 112, alignment: .leading)
+                                Text(l10n.t(.detailColShares)).frame(maxWidth: .infinity, alignment: .trailing)
+                                Text(l10n.t(.detailColPrice)).frame(width: 96, alignment: .trailing)
+                                Text(l10n.t(.detailColAmount)).frame(width: 106, alignment: .trailing)
                             }
                             .font(.caption2.weight(.semibold))
                             .tracking(0.4)
@@ -327,22 +318,22 @@ struct AssetDetailSheet: View {
                             LazyVStack(spacing: 0) {
                                 ForEach(Array(movs.enumerated()), id: \.element.id) { idx, row in
                                     HStack(spacing: 10) {
-                                        Text(TRFormatters.formatISODateToES(row.fechaISO))
+                                        Text(l10n.date(row.fechaISO))
                                             .font(.caption)
                                             .monospacedDigit()
                                             .frame(width: 84, alignment: .leading)
 
-                                        TRBadgePill(text: row.tipo.etiqueta, color: badgeColor(for: row.tipo))
+                                        TRBadgePill(text: row.tipo.etiqueta(lang: l10n.resolved), color: badgeColor(for: row.tipo))
                                             .frame(width: 112, alignment: .leading)
 
                                         VStack(alignment: .trailing, spacing: 1) {
                                             if row.tipo.afectaParticipaciones {
                                                 let prefix = row.sharesAplicadas > 0 ? "+" : ""
-                                                Text("\(prefix)\(TRFormatters.formatShares(row.sharesAplicadas))")
+                                                Text("\(prefix)\(l10n.shares(row.sharesAplicadas))")
                                                     .font(.caption.weight(.semibold))
                                                     .monospacedDigit()
                                                 if row.splitFactor != 1 {
-                                                    Text("CSV: \(TRFormatters.formatShares(row.sharesOriginal)) ×\(Int(row.splitFactor))")
+                                                    Text("CSV: \(l10n.shares(row.sharesOriginal)) ×\(Int(row.splitFactor))")
                                                         .font(.caption2)
                                                         .foregroundStyle(.orange)
                                                         .monospacedDigit()
@@ -353,18 +344,18 @@ struct AssetDetailSheet: View {
                                         }
                                         .frame(maxWidth: .infinity, alignment: .trailing)
 
-                                        Text(row.precioUnitario > 0 ? TRFormatters.formatEUR(row.precioUnitario) : "—")
+                                        Text(row.precioUnitario > 0 ? l10n.eur(row.precioUnitario) : "—")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
                                             .frame(width: 96, alignment: .trailing)
 
                                         VStack(alignment: .trailing, spacing: 1) {
-                                            Text(TRFormatters.formatEUR(row.importeEur, privacy: privacy))
+                                            Text(l10n.eur(row.importeEur, privacy: privacy))
                                                 .font(.caption.weight(.semibold))
                                                 .monospacedDigit()
                                             if row.comisionEur > 0 {
-                                                Text("Com: \(TRFormatters.formatEUR(row.comisionEur, privacy: privacy))")
+                                                Text(l10n.t(.feesPrefixFmt, l10n.eur(row.comisionEur, privacy: privacy)))
                                                     .font(.caption2)
                                                     .foregroundStyle(.secondary)
                                                     .monospacedDigit()
@@ -399,22 +390,21 @@ struct AssetDetailSheet: View {
         let alerts = coordinator.alertasPrecio(para: position.simbolo)
 
         return HStack(alignment: .top, spacing: 14) {
-            // Clasificación editable para el desglose de Exposición en Resumen
             VStack(alignment: .leading, spacing: 8) {
-                Text("Tipo de activo (Exposición)")
+                Text(l10n.t(.detailAssetTypeTitle))
                     .font(.subheadline.weight(.semibold))
-                Text("Clasificación usada en el panel de exposición de Resumen.")
+                Text(l10n.t(.detailAssetTypeSubtitle))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
-                Picker("Categoría", selection: Binding(
+                Picker("", selection: Binding(
                     get: { currentType },
                     set: { newType in
                         coordinator.guardarClasificacionActivo(simbolo: position.simbolo, tipo: newType)
                     }
                 )) {
                     ForEach(TipoActivoExposicion.allCases) { tipo in
-                        Text(tipo.titulo).tag(tipo)
+                        Text(tipo.titulo(lang: l10n.resolved)).tag(tipo)
                     }
                 }
                 .labelsHidden()
@@ -424,35 +414,34 @@ struct AssetDetailSheet: View {
             .padding(14)
             .trCard(cornerRadius: 12, thin: true)
 
-            // Alertas locales de precio para este activo
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("Alertas de precio", systemImage: "bell")
+                    Label(l10n.t(.detailPriceAlertsTitle), systemImage: "bell")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
-                    Text("Notificación local al actualizar precios")
+                    Text(l10n.t(.detailPriceAlertsSubtitle))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
 
                 HStack(spacing: 8) {
-                    Picker("Condición", selection: $newAlertCondition) {
+                    Picker("", selection: $newAlertCondition) {
                         ForEach(CondicionAlertaPrecio.allCases) { cond in
-                            Text(cond.etiqueta).tag(cond)
+                            Text(cond.etiqueta(lang: l10n.resolved)).tag(cond)
                         }
                     }
                     .labelsHidden()
                     .frame(width: 155)
 
-                    TextField("Precio (€)", text: $newAlertPriceText)
+                    TextField(l10n.t(.detailPricePlaceholder), text: $newAlertPriceText)
                         .textFieldStyle(.roundedBorder)
                         .monospacedDigit()
                         .frame(width: 96)
 
-                    Button("Añadir") {
+                    Button(l10n.t(.commonAdd)) {
                         let parsed = CSVImporter.parseNumber(newAlertPriceText)
                         guard parsed.isFinite, parsed > 0 else {
-                            alertError = "Introduce un precio objetivo válido (> 0 €)."
+                            alertError = l10n.t(.detailPriceAlertInvalid)
                             return
                         }
                         alertError = nil
@@ -477,25 +466,28 @@ struct AssetDetailSheet: View {
                 }
 
                 if alerts.isEmpty {
-                    Text("Sin alertas configuradas para este activo.")
+                    Text(l10n.t(.detailNoAlertsForAsset))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 } else {
                     VStack(spacing: 5) {
                         ForEach(alerts) { alert in
                             HStack(spacing: 8) {
-                                Text("\(alert.condicion.simboloCorto) \(TRFormatters.formatEUR(alert.precioObjetivoEur))")
+                                Text("\(alert.condicion.simboloCorto) \(l10n.eur(alert.precioObjetivoEur))")
                                     .font(.caption.weight(.semibold))
                                     .monospacedDigit()
                                 if alert.disparada {
-                                    TRBadgePill(text: "Disparada", color: .orange)
-                                    Button("Re-armar") {
+                                    TRBadgePill(text: l10n.t(.detailAlertTriggered), color: .orange)
+                                    Button(l10n.t(.detailAlertRearm)) {
                                         coordinator.rearmarAlertaPrecio(id: alert.id)
                                     }
                                     .buttonStyle(.link)
                                     .font(.caption2)
                                 } else {
-                                    TRBadgePill(text: alert.activa ? "Activa" : "Pausada", color: alert.activa ? TRTheme.positive(colorScheme) : .secondary)
+                                    TRBadgePill(
+                                        text: alert.activa ? l10n.t(.detailAlertActive) : l10n.t(.detailAlertPaused),
+                                        color: alert.activa ? TRTheme.positive(colorScheme) : .secondary
+                                    )
                                 }
                                 Spacer()
                                 Button {
@@ -506,7 +498,7 @@ struct AssetDetailSheet: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 .buttonStyle(.plain)
-                                .help("Eliminar alerta")
+                                .help(l10n.t(.detailAlertDeleteHelp))
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)

@@ -11,18 +11,22 @@ public enum HeroChartRange: String, CaseIterable, Identifiable, Codable, Sendabl
 
     public var id: String { rawValue }
 
-    public var pillLabel: String {
-        self == .all ? "Todo" : rawValue
+    public var pillLabel: String { pillLabel(lang: .es) }
+
+    public func pillLabel(lang: ResolvedLanguage) -> String {
+        self == .all ? L10n.tr(.rangeAllPill, lang: lang) : rawValue
     }
 
-    public var descripcion: String {
+    public var descripcion: String { descripcion(lang: .es) }
+
+    public func descripcion(lang: ResolvedLanguage) -> String {
         switch self {
-        case .oneDay: return "Último día"
-        case .oneWeek: return "Última semana"
-        case .oneMonth: return "Último mes"
-        case .ytd: return "Este año (YTD)"
-        case .oneYear: return "Último año"
-        case .all: return "Desde el inicio"
+        case .oneDay: return L10n.tr(.range1DDesc, lang: lang)
+        case .oneWeek: return L10n.tr(.range1SDesc, lang: lang)
+        case .oneMonth: return L10n.tr(.range1MDesc, lang: lang)
+        case .ytd: return L10n.tr(.rangeYTDDesc, lang: lang)
+        case .oneYear: return L10n.tr(.range1ADesc, lang: lang)
+        case .all: return L10n.tr(.rangeAllDesc, lang: lang)
         }
     }
 
@@ -38,10 +42,12 @@ public enum HeroChartMode: String, CaseIterable, Identifiable, Codable, Sendable
 
     public var id: String { rawValue }
 
-    public var titulo: String {
+    public var titulo: String { titulo(lang: .es) }
+
+    public func titulo(lang: ResolvedLanguage) -> String {
         switch self {
-        case .rendimiento: return "Rendimiento (€)"
-        case .valorTotal: return "Valor total (€)"
+        case .rendimiento: return L10n.tr(.chartModePerformance, lang: lang)
+        case .valorTotal: return L10n.tr(.chartModeTotalValue, lang: lang)
         }
     }
 }
@@ -148,7 +154,8 @@ public enum PortfolioTimeSeriesEngine {
         range: HeroChartRange,
         mapeos: [ActivoMapeo],
         ajustesPorSimbolo: [String: (modo: ModoAjusteCoste, importeEur: Double)] = [:],
-        incluirPerksComoInvertido: Bool = false
+        incluirPerksComoInvertido: Bool = false,
+        lang: ResolvedLanguage = .es
     ) -> PortfolioEvolutionSeries {
         let empty = PortfolioEvolutionSeries(
             range: range,
@@ -160,7 +167,7 @@ public enum PortfolioTimeSeriesEngine {
             endInvested: nil,
             deltaEur: nil,
             deltaPct: nil,
-            note: "Sin datos históricos suficientes para este rango.",
+            note: L10n.tr(.seriesInsufficientHistory, lang: lang),
             hasHistory: false
         )
 
@@ -319,7 +326,7 @@ public enum PortfolioTimeSeriesEngine {
                     range: range, isIntraday: true, points: [],
                     startValue: nil, endValue: nil, startInvested: nil, endInvested: nil,
                     deltaEur: nil, deltaPct: nil,
-                    note: "No hay posiciones abiertas para mostrar el rango 1D.",
+                    note: L10n.tr(.seriesNoOpenPositions1D, lang: lang),
                     hasHistory: false
                 )
             }
@@ -363,26 +370,26 @@ public enum PortfolioTimeSeriesEngine {
                     totalNow += round2(st.shares * curP)
                     totalPrev += round2(st.shares * prevP)
                 }
-                let dayText = TRFormatters.formatISODateToES(latestDay)
+                let dayText = TRFormatters.formatISODate(latestDay, lang: lang)
                 let inv = round2(totalInvested)
                 let v0 = round2(totalPrev)
                 let v1 = round2(totalNow)
                 let delta = round2(v1 - v0)
                 let pct: Double? = v0 > eps ? round2((delta / v0) * 100.0) : nil
                 let pts = [
-                    PortfolioChartPoint(index: 0, key: "open", label: "Apertura", tooltipLabel: "\(dayText) · Cierre anterior", valorCartera: v0, capitalInvertido: inv, gananciaAcumulada: round2(v0 - inv), gananciaPeriodo: 0),
-                    PortfolioChartPoint(index: 1, key: "close", label: "Actual", tooltipLabel: "\(dayText) · Último cierre", valorCartera: v1, capitalInvertido: inv, gananciaAcumulada: round2(v1 - inv), gananciaPeriodo: delta)
+                    PortfolioChartPoint(index: 0, key: "open", label: L10n.tr(.seriesOpeningLabel, lang: lang), tooltipLabel: L10n.format(.seriesPrevCloseTooltipFmt, arguments: [dayText], lang: lang), valorCartera: v0, capitalInvertido: inv, gananciaAcumulada: round2(v0 - inv), gananciaPeriodo: 0),
+                    PortfolioChartPoint(index: 1, key: "close", label: L10n.tr(.seriesCurrentLabel, lang: lang), tooltipLabel: L10n.format(.seriesLastCloseTooltipFmt, arguments: [dayText], lang: lang), valorCartera: v1, capitalInvertido: inv, gananciaAcumulada: round2(v1 - inv), gananciaPeriodo: delta)
                 ]
                 return PortfolioEvolutionSeries(
                     range: range, isIntraday: true, points: pts,
                     startValue: v0, endValue: v1, startInvested: inv, endInvested: inv,
                     deltaEur: delta, deltaPct: pct,
-                    note: "Sin velas intradía · Comparativa con último cierre (\(dayText))",
+                    note: L10n.format(.seriesNoIntradayNoteFmt, arguments: [dayText], lang: lang),
                     hasHistory: true
                 )
             }
 
-            let dayFormatted = TRFormatters.formatISODateToES(targetDay)
+            let dayFormatted = TRFormatters.formatISODate(targetDay, lang: lang)
             let inv = round2(totalInvested)
             var rawPoints: [(hhmm: String, val: Double)] = []
             for hhmm in sortedTimes {
@@ -428,8 +435,8 @@ public enum PortfolioTimeSeriesEngine {
             let pct: Double? = startVal > eps ? round2((delta / startVal) * 100.0) : nil
             let closedCount = openSymbols.count - activeIntradayCount
             let note = closedCount > 0
-                ? "Intradía \(dayFormatted) (\(sortedTimes.first!)–\(sortedTimes.last!)) · \(closedCount) en último cierre"
-                : "Intradía \(dayFormatted) (\(sortedTimes.first!)–\(sortedTimes.last!))"
+                ? L10n.format(.seriesIntradayClosedNoteFmt, arguments: [dayFormatted, sortedTimes.first!, sortedTimes.last!, closedCount], lang: lang)
+                : L10n.format(.seriesIntradayNoteFmt, arguments: [dayFormatted, sortedTimes.first!, sortedTimes.last!], lang: lang)
 
             return PortfolioEvolutionSeries(
                 range: range, isIntraday: true, points: pts,
@@ -522,7 +529,7 @@ public enum PortfolioTimeSeriesEngine {
                 index: idx,
                 key: row.date,
                 label: shortDateLabel(row.date, includeYear: includeYear),
-                tooltipLabel: TRFormatters.formatISODateToES(row.date),
+                tooltipLabel: TRFormatters.formatISODate(row.date, lang: lang),
                 valorCartera: row.val,
                 capitalInvertido: row.inv,
                 gananciaAcumulada: accGain,
@@ -545,7 +552,7 @@ public enum PortfolioTimeSeriesEngine {
             endInvested: lastPt.capitalInvertido,
             deltaEur: deltaEur,
             deltaPct: deltaPct,
-            note: "\(TRFormatters.formatISODateToES(timeline.first)) – \(TRFormatters.formatISODateToES(timeline.last))",
+            note: "\(TRFormatters.formatISODate(timeline.first, lang: lang)) – \(TRFormatters.formatISODate(timeline.last, lang: lang))",
             hasHistory: true
         )
     }

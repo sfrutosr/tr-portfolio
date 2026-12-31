@@ -3,6 +3,7 @@ import TRPortfolioCore
 
 struct RebalanceoView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
     let perfil: Perfil
@@ -29,16 +30,15 @@ struct RebalanceoView: View {
             VStack(alignment: .leading, spacing: 18) {
                 if resumen.posiciones.isEmpty {
                     ContentUnavailableView(
-                        "Sin posiciones abiertas",
+                        l10n.t(.rebalanceEmptyTitle),
                         systemImage: "slider.horizontal.3",
-                        description: Text("Importa un CSV de Trade Republic para configurar tus objetivos de rebalanceo.")
+                        description: Text(l10n.t(.rebalanceEmptySubtitle))
                     )
                     .padding(.top, 60)
                 } else {
-                    // Barra superior de configuración con material translúcido
                     HStack(alignment: .center, spacing: 16) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Próxima aportación (€)")
+                            Text(l10n.t(.rebalanceNextContribution))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
                             HStack(spacing: 8) {
@@ -48,7 +48,7 @@ struct RebalanceoView: View {
                                     .frame(width: 110)
 
                                 ForEach([500, 1000, 2000], id: \.self) { preset in
-                                    Button("\(TRFormatters.formatShares(Double(preset))) €") {
+                                    Button("\(l10n.shares(Double(preset))) €") {
                                         aportacionTexto = String(preset)
                                     }
                                     .buttonStyle(.bordered)
@@ -63,20 +63,20 @@ struct RebalanceoView: View {
                             HStack(spacing: 8) {
                                 let sumOk = plan.isTargetSumValid
                                 TRBadgePill(
-                                    text: "Suma objetivos: \(TRFormatters.formatPercent(plan.totalPesoObjetivoPct))",
+                                    text: l10n.t(.rebalanceTargetSumFmt, l10n.pct(plan.totalPesoObjetivoPct)),
                                     color: sumOk ? positiveColor : .orange,
                                     font: .caption.weight(.bold),
                                     horizontalPadding: 10,
                                     verticalPadding: 4
                                 )
 
-                                Button("Igualar al actual") {
+                                Button(l10n.t(.rebalanceMatchCurrent)) {
                                     coordinator.igualarObjetivosAlActual(perfil: perfil, resumen: resumen)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
 
-                                Button("Limpiar") {
+                                Button(l10n.t(.commonClear)) {
                                     coordinator.limpiarObjetivosRebalanceo(perfil: perfil)
                                 }
                                 .buttonStyle(.bordered)
@@ -85,8 +85,8 @@ struct RebalanceoView: View {
 
                             if !plan.isTargetSumValid {
                                 Text(plan.totalPesoObjetivoPct == 0
-                                     ? "Define tus porcentajes objetivo (o pulsa «Igualar al actual») para calcular el reparto."
-                                     : "La suma actual es \(TRFormatters.formatPercent(plan.totalPesoObjetivoPct)); ajústala al 100 % para un reparto exacto.")
+                                     ? l10n.t(.rebalanceHintEmpty)
+                                     : l10n.t(.rebalanceHintAdjustFmt, l10n.pct(plan.totalPesoObjetivoPct)))
                                     .font(.caption2)
                                     .foregroundStyle(.orange)
                             }
@@ -95,13 +95,14 @@ struct RebalanceoView: View {
                     .padding(16)
                     .trCard(cornerRadius: 14, thin: true)
 
-                    // Tabla limpia sin cajas rígidas
                     VStack(spacing: 0) {
                         HStack {
-                            Text("Reparto sin ventas (solo nuevas compras)")
+                            Text(l10n.t(.rebalanceTableTitle))
                                 .font(.headline)
                             Spacer()
-                            Text("Cartera actual: \(TRFormatters.formatEUR(plan.totalValorActual, privacy: privacy)) · Tras aportar: \(TRFormatters.formatEUR(plan.totalValorActual + plan.nuevaAportacionEur, privacy: privacy))")
+                            Text(l10n.t(.rebalanceCurrentAfterFmt,
+                                        l10n.eur(plan.totalValorActual, privacy: privacy),
+                                        l10n.eur(plan.totalValorActual + plan.nuevaAportacionEur, privacy: privacy)))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -112,15 +113,15 @@ struct RebalanceoView: View {
                         Divider().opacity(TRTheme.subtleDividerOpacity)
 
                         HStack(spacing: 12) {
-                            Text("ACTIVO")
+                            Text(l10n.t(.rebalanceColAsset))
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("% ACTUAL")
+                            Text(l10n.t(.rebalanceColCurrentPct))
                                 .frame(width: 86, alignment: .trailing)
-                            Text("% OBJETIVO")
+                            Text(l10n.t(.rebalanceColTargetPct))
                                 .frame(width: 106, alignment: .trailing)
-                            Text("DESVIACIÓN")
+                            Text(l10n.t(.rebalanceColDeviation))
                                 .frame(width: 126, alignment: .trailing)
-                            Text("APORTACIÓN RECOM.")
+                            Text(l10n.t(.rebalanceColRecommended))
                                 .frame(width: 148, alignment: .trailing)
                         }
                         .font(.caption2.weight(.semibold))
@@ -139,13 +140,13 @@ struct RebalanceoView: View {
                                         Text(row.nombre)
                                             .font(.body.weight(.semibold))
                                             .lineLimit(1)
-                                        Text("\(row.simbolo) · \(TRFormatters.formatEUR(row.valorActual, privacy: privacy))")
+                                        Text("\(row.simbolo) · \(l10n.eur(row.valorActual, privacy: privacy))")
                                             .font(.caption.monospaced())
                                             .foregroundStyle(.secondary)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                                    Text(TRFormatters.formatPercent(row.pesoActualPct))
+                                    Text(l10n.pct(row.pesoActualPct))
                                         .monospacedDigit()
                                         .frame(width: 86, alignment: .trailing)
 
@@ -164,11 +165,11 @@ struct RebalanceoView: View {
                                     VStack(alignment: .trailing, spacing: 2) {
                                         let isOver = row.desviacionPct > 0.25
                                         let isUnder = row.desviacionPct < -0.25
-                                        Text(TRFormatters.formatPercent(row.desviacionPct, signed: true))
+                                        Text(l10n.pct(row.desviacionPct, signed: true))
                                             .fontWeight(.semibold)
                                             .foregroundStyle(isUnder ? Color.orange : (isOver ? Color.secondary : positiveColor))
                                             .monospacedDigit()
-                                        Text(TRFormatters.formatSignedEUR(row.desviacionEur, privacy: privacy))
+                                        Text(l10n.signedEur(row.desviacionEur, privacy: privacy))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
@@ -176,12 +177,12 @@ struct RebalanceoView: View {
                                     .frame(width: 126, alignment: .trailing)
 
                                     VStack(alignment: .trailing, spacing: 2) {
-                                        Text(TRFormatters.formatEUR(row.aportacionRecomendadaEur, privacy: privacy))
+                                        Text(l10n.eur(row.aportacionRecomendadaEur, privacy: privacy))
                                             .fontWeight(.bold)
                                             .foregroundStyle(row.aportacionRecomendadaEur > 0 ? positiveColor : .secondary)
                                             .monospacedDigit()
                                         if plan.nuevaAportacionEur > 0 {
-                                            Text("→ \(TRFormatters.formatPercent(row.pesoProyectadoPct))")
+                                            Text("→ \(l10n.pct(row.pesoProyectadoPct))")
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
                                                 .monospacedDigit()
@@ -210,7 +211,7 @@ struct RebalanceoView: View {
             }
             .padding(24)
         }
-        .navigationTitle("Rebalanceo · \(perfil.nombre)")
+        .navigationTitle(l10n.t(.navRebalanceoFmt, perfil.nombre))
     }
 }
 
@@ -223,7 +224,8 @@ private struct TargetPctEditorCell: View {
     init(initialPct: Double, onCommit: @escaping (Double) -> Void) {
         self.initialPct = initialPct
         self.onCommit = onCommit
-        let formatted = initialPct == 0 ? "" : String(format: "%.1f", initialPct).replacingOccurrences(of: ".", with: ",")
+        let sep = L10n.currentLanguage() == .es ? "," : "."
+        let formatted = initialPct == 0 ? "" : String(format: "%.1f", initialPct).replacingOccurrences(of: ".", with: sep)
         _text = ViewState(initialValue: formatted)
     }
 
@@ -236,7 +238,8 @@ private struct TargetPctEditorCell: View {
                 .frame(width: 66)
                 .onSubmit { commitValue() }
                 .onChange(of: initialPct) { _, newVal in
-                    let formatted = newVal == 0 ? "" : String(format: "%.1f", newVal).replacingOccurrences(of: ".", with: ",")
+                    let sep = L10n.currentLanguage() == .es ? "," : "."
+                    let formatted = newVal == 0 ? "" : String(format: "%.1f", newVal).replacingOccurrences(of: ".", with: sep)
                     if abs(CSVImporter.parseNumber(text) - newVal) > 0.01 {
                         text = formatted
                     }

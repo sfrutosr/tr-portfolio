@@ -416,7 +416,8 @@ public enum SimulatorEngine {
     public static func computeBaseline(
         transacciones: [TxSnapshot],
         resumen: ResumenCartera,
-        now: Date = Date()
+        now: Date = Date(),
+        lang: ResolvedLanguage = .es
     ) -> SimulatorBaseline {
         // 1. Capital inicial = patrimonio actual + coste de activos sin cotización
         let unpricedCost = resumen.posiciones
@@ -428,7 +429,7 @@ public enum SimulatorEngine {
         let buys = transacciones.filter { $0.tipo == .buy && $0.amount > 0 }
         let oneYearAgo = now.addingTimeInterval(-365.25 * 86_400)
         var monthlyContrib = 0.0
-        var contribLabel = "Sin compras registradas"
+        var contribLabel = L10n.tr(.simulatorNoBuysSource, lang: lang)
 
         if !buys.isEmpty {
             let last12m = buys
@@ -436,13 +437,13 @@ public enum SimulatorEngine {
                 .reduce(0.0) { $0 + $1.amount }
             if last12m > 0 {
                 monthlyContrib = round2(last12m / 12.0)
-                contribLabel = "Media mensual según compras reales (últimos 12 meses)"
+                contribLabel = L10n.tr(.simulatorLast12MSource, lang: lang)
             } else if let latestYear = buys.compactMap({ Int($0.fechaISO.prefix(4)) }).max() {
                 let yearSum = buys
                     .filter { Int($0.fechaISO.prefix(4)) == latestYear }
                     .reduce(0.0) { $0 + $1.amount }
                 monthlyContrib = round2(yearSum / 12.0)
-                contribLabel = "Media mensual según compras reales de \(latestYear)"
+                contribLabel = L10n.format(.simulatorYearSourceFmt, arguments: [latestYear], lang: lang)
             }
         }
 
@@ -450,24 +451,23 @@ public enum SimulatorEngine {
         var defaultRate = 7.0
         var realPct: Double?
         var hasHistory = false
-        var note = "Sin histórico suficiente (≥ 6 meses); se usa 7 % por defecto."
+        var note = L10n.tr(.simulatorNoHistoryNote, lang: lang)
 
         if let rate = resumen.xirr.ratePct, rate.isFinite {
             let rounded = (rate * 10.0).rounded() / 10.0
             realPct = rounded
-            let sign = rounded > 0 ? "+" : ""
-            let formatted = String(format: "%.1f", rounded).replacingOccurrences(of: ".", with: ",")
+            let formatted = TRFormatters.formatPercent(rounded, signed: true, lang: lang)
             if resumen.xirr.hasSixMonths {
                 hasHistory = true
                 if rounded >= 0.5 && rounded <= 25.0 {
                     defaultRate = roundHalf(rounded)
-                    note = "Precargada con tu TIR real (XIRR: \(sign)\(formatted) % anual)."
+                    note = L10n.format(.simulatorPreloadedXIRRNoteFmt, arguments: [formatted], lang: lang)
                 } else {
                     defaultRate = 7.0
-                    note = "TIR real actual (\(sign)\(formatted) %) fuera de rango típico; se usa 7 % por defecto."
+                    note = L10n.format(.simulatorOutOfRangeXIRRNoteFmt, arguments: [formatted], lang: lang)
                 }
             } else {
-                note = "TIR actual \(sign)\(formatted) % (< 6 meses de histórico); se usa 7 % por defecto."
+                note = L10n.format(.simulatorShortXIRRNoteFmt, arguments: [formatted], lang: lang)
             }
         }
 
@@ -551,6 +551,14 @@ public enum PassiveIncomeFilter: String, CaseIterable, Identifiable, Sendable {
     case intereses = "Intereses"
 
     public var id: String { rawValue }
+
+    public func titulo(lang: ResolvedLanguage) -> String {
+        switch self {
+        case .todos: return L10n.tr(.dividendsFilterAll, lang: lang)
+        case .dividendos: return L10n.tr(.dividendsFilterDividends, lang: lang)
+        case .intereses: return L10n.tr(.dividendsFilterInterest, lang: lang)
+        }
+    }
 }
 
 public struct PassiveMonthBar: Identifiable, Sendable {
@@ -615,8 +623,10 @@ public enum PassiveIncomeEngine {
 
     public static func computeReport(
         transacciones: [TxSnapshot],
-        referenceDate: Date = Date()
+        referenceDate: Date = Date(),
+        lang: ResolvedLanguage = .es
     ) -> PassiveIncomeReport {
+        let monthLabels = L10n.monthLabels(lang: lang)
         struct YearBucket {
             var div = Array(repeating: 0.0, count: 12)
             var int = Array(repeating: 0.0, count: 12)
@@ -682,7 +692,7 @@ public enum PassiveIncomeEngine {
                     PassiveMonthBar(
                         year: y,
                         monthIndex: m,
-                        monthLabel: monthLabelsES[m],
+                        monthLabel: monthLabels[m],
                         dividends: d,
                         interest: i,
                         total: round2(d + i)

@@ -9,11 +9,13 @@ public enum BenchmarkOption: String, CaseIterable, Identifiable, Codable, Sendab
 
     public var id: String { rawValue }
 
-    public var titulo: String {
+    public var titulo: String { titulo(lang: .es) }
+
+    public func titulo(lang: ResolvedLanguage) -> String {
         switch self {
-        case .none: return "Ninguno"
-        case .sp500: return "S&P 500"
-        case .msciWorld: return "MSCI World"
+        case .none: return L10n.tr(.benchNone, lang: lang)
+        case .sp500: return L10n.tr(.benchSP500, lang: lang)
+        case .msciWorld: return L10n.tr(.benchMSCIWorld, lang: lang)
         }
     }
 
@@ -192,7 +194,8 @@ public enum AssetDetailEngine {
     /// Construye la serie individual de precios en EUR de un activo para el rango seleccionado.
     public static func computePriceSeries(
         mapeo: ActivoMapeo?,
-        range: HeroChartRange
+        range: HeroChartRange,
+        lang: ResolvedLanguage = .es
     ) -> AssetPriceSeries {
         let empty = AssetPriceSeries(
             range: range,
@@ -202,7 +205,7 @@ public enum AssetDetailEngine {
             endPrice: nil,
             deltaEur: nil,
             deltaPct: nil,
-            note: "Sin histórico de cotizaciones para este activo.",
+            note: L10n.tr(.assetSeriesNoHistory, lang: lang),
             hasHistory: false
         )
 
@@ -218,7 +221,7 @@ public enum AssetDetailEngine {
                 .sorted { $0.key < $1.key }
 
             if intraSorted.count >= 2 {
-                let dayLabel = TRFormatters.formatISODateToES(mapeo.fechaIntradia ?? mapeo.fechaCierre)
+                let dayLabel = TRFormatters.formatISODate(mapeo.fechaIntradia ?? mapeo.fechaCierre, lang: lang)
                 let pts: [AssetPricePoint] = intraSorted.enumerated().map { idx, item in
                     AssetPricePoint(
                         index: idx,
@@ -234,7 +237,7 @@ public enum AssetDetailEngine {
                 return AssetPriceSeries(
                     range: range, isIntraday: true, points: pts,
                     startPrice: startP, endPrice: endP, deltaEur: delta, deltaPct: pct,
-                    note: "Intradía \(dayLabel) (\(intraSorted.first!.key)–\(intraSorted.last!.key))",
+                    note: L10n.format(.seriesIntradayNoteFmt, arguments: [dayLabel, intraSorted.first!.key, intraSorted.last!.key], lang: lang),
                     hasHistory: true
                 )
             }
@@ -244,15 +247,15 @@ public enum AssetDetailEngine {
                 let prev = dailySorted[dailySorted.count - 2]
                 let last = dailySorted[dailySorted.count - 1]
                 let pts = [
-                    AssetPricePoint(index: 0, key: prev.key, tooltipLabel: TRFormatters.formatISODateToES(prev.key), priceEUR: prev.value),
-                    AssetPricePoint(index: 1, key: last.key, tooltipLabel: TRFormatters.formatISODateToES(last.key), priceEUR: last.value)
+                    AssetPricePoint(index: 0, key: prev.key, tooltipLabel: TRFormatters.formatISODate(prev.key, lang: lang), priceEUR: prev.value),
+                    AssetPricePoint(index: 1, key: last.key, tooltipLabel: TRFormatters.formatISODate(last.key, lang: lang), priceEUR: last.value)
                 ]
                 let delta = round2(last.value - prev.value)
                 let pct = prev.value > 0 ? round2((delta / prev.value) * 100.0) : nil
                 return AssetPriceSeries(
                     range: range, isIntraday: true, points: pts,
                     startPrice: prev.value, endPrice: last.value, deltaEur: delta, deltaPct: pct,
-                    note: "Sin velas intradía · Último cierre (\(TRFormatters.formatISODateToES(last.key)))",
+                    note: L10n.format(.assetSeriesNoIntradayFmt, arguments: [TRFormatters.formatISODate(last.key, lang: lang)], lang: lang),
                     hasHistory: true
                 )
             }
@@ -279,7 +282,7 @@ public enum AssetDetailEngine {
             AssetPricePoint(
                 index: idx,
                 key: item.key,
-                tooltipLabel: TRFormatters.formatISODateToES(item.key),
+                tooltipLabel: TRFormatters.formatISODate(item.key, lang: lang),
                 priceEUR: item.value
             )
         }
@@ -297,7 +300,7 @@ public enum AssetDetailEngine {
             endPrice: endP,
             deltaEur: delta,
             deltaPct: pct,
-            note: "\(TRFormatters.formatISODateToES(filtered.first?.key)) – \(TRFormatters.formatISODateToES(filtered.last?.key))",
+            note: "\(TRFormatters.formatISODate(filtered.first?.key, lang: lang)) – \(TRFormatters.formatISODate(filtered.last?.key, lang: lang))",
             hasHistory: true
         )
     }

@@ -4,6 +4,7 @@ import TRPortfolioCore
 
 struct OverviewView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
     let perfil: Perfil
@@ -79,39 +80,37 @@ struct OverviewView: View {
             }
             .padding(24)
         }
-        .navigationTitle("Resumen · \(perfil.nombre)")
+        .navigationTitle(l10n.t(.navResumenFmt, perfil.nombre))
     }
 
-    // MARK: - Hero Card (Trade Republic Minimalist)
+    // MARK: - Hero Card
 
     private var heroCard: some View {
         VStack(alignment: .leading, spacing: 18) {
-            // Cabecera KPI superior
             HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Patrimonio total · Valor actual")
+                    Text(l10n.t(.overviewTotalWealth))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
-                    Text(resumen.valorActualTotal.map { TRFormatters.formatEUR($0, privacy: privacy) } ?? "—")
+                    Text(resumen.valorActualTotal.map { l10n.eur($0, privacy: privacy) } ?? "—")
                         .font(.system(size: 40, weight: .bold))
                         .tracking(-0.8)
                         .monospacedDigit()
 
-                    // Variación real del rango seleccionado (descontando aportaciones DCA)
                     if series.hasHistory, let deltaEur = series.deltaEur {
                         HStack(spacing: 6) {
                             Image(systemName: deltaEur >= 0 ? "arrow.up.right" : "arrow.down.right")
                                 .font(.caption.bold())
-                            Text(TRFormatters.formatSignedEUR(deltaEur, privacy: privacy))
+                            Text(l10n.signedEur(deltaEur, privacy: privacy))
                                 .font(.title3.weight(.bold))
                                 .monospacedDigit()
                             if let pct = series.deltaPct {
-                                Text("(\(TRFormatters.formatPercent(pct, signed: true)))")
+                                Text("(\(l10n.pct(pct, signed: true)))")
                                     .font(.headline.weight(.semibold))
                                     .monospacedDigit()
                             }
-                            Text("· \(series.range.descripcion)")
+                            Text("· \(series.range.descripcion(lang: l10n.resolved))")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -121,11 +120,11 @@ struct OverviewView: View {
                         HStack(spacing: 6) {
                             Image(systemName: pnl >= 0 ? "arrow.up.right" : "arrow.down.right")
                                 .font(.caption.bold())
-                            Text(TRFormatters.formatSignedEUR(pnl, privacy: privacy))
+                            Text(l10n.signedEur(pnl, privacy: privacy))
                                 .font(.title3.weight(.bold))
                                 .monospacedDigit()
                             if let pct = resumen.rentabilidadNoRealizadaPct {
-                                Text("(\(TRFormatters.formatPercent(pct, signed: true)))")
+                                Text("(\(l10n.pct(pct, signed: true)))")
                                     .font(.headline.weight(.semibold))
                                     .monospacedDigit()
                             }
@@ -133,24 +132,23 @@ struct OverviewView: View {
                         .foregroundStyle(trendColor)
                         .padding(.top, 2)
                     } else {
-                        Text("Pulsa «Actualizar precios» para valorar tu cartera")
+                        Text(l10n.t(.overviewPressRefreshToValue))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(.top, 2)
                     }
 
-                    // Línea discreta con rentabilidad histórica total
                     if let totalPnL = resumen.rentabilidadNoRealizadaEur {
                         let totCol = totalPnL >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
                         HStack(spacing: 5) {
-                            Text("Total histórico:")
+                            Text(l10n.t(.overviewHistoricalTotal))
                                 .foregroundStyle(.secondary)
-                            Text(TRFormatters.formatSignedEUR(totalPnL, privacy: privacy))
+                            Text(l10n.signedEur(totalPnL, privacy: privacy))
                                 .fontWeight(.semibold)
                                 .foregroundStyle(totCol)
                                 .monospacedDigit()
                             if let totPct = resumen.rentabilidadNoRealizadaPct {
-                                Text("(\(TRFormatters.formatPercent(totPct, signed: true)))")
+                                Text("(\(l10n.pct(totPct, signed: true)))")
                                     .foregroundStyle(totCol)
                                     .monospacedDigit()
                             }
@@ -162,15 +160,15 @@ struct OverviewView: View {
 
                 Spacer()
 
-                // Bloque derecho: Capital invertido + compras + badge XIRR
                 VStack(alignment: .trailing, spacing: 6) {
-                    Text("Capital invertido")
+                    Text(l10n.t(.overviewInvestedCapital))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(TRFormatters.formatEUR(resumen.capitalInvertidoTotal, privacy: privacy))
+                    Text(l10n.eur(resumen.capitalInvertidoTotal, privacy: privacy))
                         .font(.title2.bold())
                         .monospacedDigit()
-                    Text("\(resumen.numeroCompras) \(resumen.numeroCompras == 1 ? "compra" : "compras") · \(resumen.posiciones.count) activos")
+                    let buyWord = resumen.numeroCompras == 1 ? l10n.t(.overviewBuySingular) : l10n.t(.overviewBuyPlural)
+                    Text(l10n.t(.overviewAssetsCountFmt, resumen.numeroCompras, buyWord, resumen.posiciones.count))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -184,10 +182,8 @@ struct OverviewView: View {
                 }
             }
 
-            // Gráfico Swift Charts interactivo
             heroChartSection
 
-            // Pie del gráfico: Rangos a la izquierda, leyenda + selector Rendimiento / Valor total a la derecha
             HStack(spacing: 12) {
                 HStack(spacing: 4) {
                     ForEach(HeroChartRange.allCases) { range in
@@ -196,7 +192,7 @@ struct OverviewView: View {
                             hoveredIndex = nil
                             coordinator.heroRange = range
                         } label: {
-                            Text(range.pillLabel)
+                            Text(range.pillLabel(lang: l10n.resolved))
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 5)
@@ -219,14 +215,13 @@ struct OverviewView: View {
                                 Rectangle()
                                     .fill(Color.secondary.opacity(0.6))
                                     .frame(width: 12, height: 1.5)
-                                Text("\(bench.option.titulo) (\(TRFormatters.formatPercent(bench.totalReturnPct, signed: true)))")
+                                Text("\(bench.option.titulo(lang: l10n.resolved)) (\(l10n.pct(bench.totalReturnPct, signed: true)))")
                                     .font(.caption2.weight(.medium))
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
                             }
                         }
 
-                        // Selector discreto de benchmark (solo rangos diarios)
                         if !series.isIntraday {
                             Menu {
                                 ForEach(BenchmarkOption.allCases) { opt in
@@ -234,9 +229,9 @@ struct OverviewView: View {
                                         coordinator.seleccionarBenchmark(opt)
                                     } label: {
                                         if coordinator.selectedBenchmark == opt {
-                                            Label(opt.titulo, systemImage: "checkmark")
+                                            Label(opt.titulo(lang: l10n.resolved), systemImage: "checkmark")
                                         } else {
-                                            Text(opt.titulo)
+                                            Text(opt.titulo(lang: l10n.resolved))
                                         }
                                     }
                                 }
@@ -250,8 +245,8 @@ struct OverviewView: View {
                                             .font(.caption2)
                                     }
                                     Text(coordinator.selectedBenchmark == .none
-                                         ? "Benchmark"
-                                         : "vs \(coordinator.selectedBenchmark.titulo)")
+                                         ? l10n.t(.benchSelectorLabel)
+                                         : "vs \(coordinator.selectedBenchmark.titulo(lang: l10n.resolved))")
                                         .font(.caption.weight(.medium))
                                 }
                                 .padding(.horizontal, 9)
@@ -261,7 +256,7 @@ struct OverviewView: View {
                             }
                             .menuStyle(.borderlessButton)
                             .fixedSize()
-                            .help("Superponer un índice de referencia normalizado al inicio del rango")
+                            .help(l10n.t(.benchSelectorHelp))
                         }
                     }
 
@@ -272,7 +267,7 @@ struct OverviewView: View {
                                 hoveredIndex = nil
                                 coordinator.heroChartMode = mode
                             } label: {
-                                Text(mode.titulo)
+                                Text(mode.titulo(lang: l10n.resolved))
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 4)
@@ -300,22 +295,22 @@ struct OverviewView: View {
         if let rate = xirr.ratePct, rate.isFinite {
             let col = rate >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
             TRBadgePill(
-                text: "TIR (XIRR): \(TRFormatters.formatPercent(rate, signed: true)) anual",
+                text: l10n.t(.overviewXIRRBadgeFmt, l10n.pct(rate, signed: true)),
                 color: col,
                 font: .caption.weight(.semibold),
                 horizontalPadding: 10,
                 verticalPadding: 4
             )
-            .help("XIRR: rentabilidad anualizada personal ponderada por dinero sobre tus flujos de caja (\(xirr.spanDays) días de histórico).")
+            .help(l10n.t(.overviewXIRRHelpFmt, xirr.spanDays))
         } else if xirr.reason == "short_history" && resumen.valorActualTotal != nil {
             TRBadgePill(
-                text: "TIR (XIRR): < 30 días",
+                text: l10n.t(.overviewXIRRShortBadge),
                 color: .secondary,
                 font: .caption.weight(.medium),
                 horizontalPadding: 10,
                 verticalPadding: 4
             )
-            .help("Se necesitan al menos 30 días de histórico para anualizar la rentabilidad (XIRR).")
+            .help(l10n.t(.overviewXIRRShortHelp))
         }
     }
 
@@ -325,21 +320,21 @@ struct OverviewView: View {
         if dd.hasData, let maxDD = dd.maxDrawdownPct, maxDD.isFinite {
             let curDD = dd.currentDrawdownPct ?? 0
             let statusPart = dd.isAtAllTimeHigh
-                ? "ATH"
-                : "Actual \(TRFormatters.formatPercent(curDD))"
-            let badgeText = "Max DD: \(TRFormatters.formatPercent(maxDD)) · \(statusPart)"
+                ? l10n.t(.overviewDDAtATH)
+                : l10n.t(.overviewDDCurrentFmt, l10n.pct(curDD))
+            let badgeText = l10n.t(.overviewDDBadgeFmt, l10n.pct(maxDD), statusPart)
             let badgeColor: Color = dd.isAtAllTimeHigh
                 ? TRTheme.positive(colorScheme)
                 : (abs(curDD) >= 10.0 ? TRTheme.negative(colorScheme) : .orange)
             let rangeInfo: String = {
                 if let p = dd.peakDateISO, let t = dd.troughDateISO {
-                    return " (pico \(TRFormatters.formatISODateToES(p)) → valle \(TRFormatters.formatISODateToES(t)))"
+                    return l10n.t(.overviewDDPeakTroughFmt, l10n.date(p), l10n.date(t))
                 }
                 return ""
             }()
             let recoveryInfo = dd.isAtAllTimeHigh
-                ? "Tu cartera está actualmente en máximos históricos (ATH)."
-                : "Caída actual desde el máximo histórico (ATH): \(TRFormatters.formatPercent(curDD))."
+                ? l10n.t(.overviewDDAtATHNote)
+                : l10n.t(.overviewDDFromATHNoteFmt, l10n.pct(curDD))
 
             TRBadgePill(
                 text: badgeText,
@@ -348,7 +343,7 @@ struct OverviewView: View {
                 horizontalPadding: 10,
                 verticalPadding: 4
             )
-            .help("Drawdown máximo histórico: \(TRFormatters.formatPercent(maxDD))\(rangeInfo) calculado sobre la curva TWR sin efecto DCA. \(recoveryInfo)")
+            .help(l10n.t(.overviewDDHelpFmt, l10n.pct(maxDD), rangeInfo, recoveryInfo))
         }
     }
 
@@ -359,18 +354,18 @@ struct OverviewView: View {
             let col = cum >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme)
             let annDetail: String = {
                 if let ann = twr.annualizedPct, ann.isFinite {
-                    return " (\(TRFormatters.formatPercent(ann, signed: true)) anualizado)"
+                    return l10n.t(.overviewTWRAnnualizedFmt, l10n.pct(ann, signed: true))
                 }
                 return ""
             }()
             TRBadgePill(
-                text: "TWR: \(TRFormatters.formatPercent(cum, signed: true))",
+                text: l10n.t(.overviewTWRBadgeFmt, l10n.pct(cum, signed: true)),
                 color: col,
                 font: .caption.weight(.semibold),
                 horizontalPadding: 10,
                 verticalPadding: 4
             )
-            .help("TWR (Time-Weighted Return)\(annDetail): rendimiento real de tus activos independiente del ritmo de tus aportaciones. A diferencia de la XIRR (ponderada por dinero), elimina el efecto del calendario de compras.")
+            .help(l10n.t(.overviewTWRHelpFmt, annDetail))
         }
     }
 
@@ -393,38 +388,35 @@ struct OverviewView: View {
 
             ZStack(alignment: .topLeading) {
                 Chart {
-                    // Línea de referencia horizontal punteada (0 € en Rendimiento; apertura en 1D Valor total)
                     if isPerf {
-                        RuleMark(y: .value("Cero", 0.0))
+                        RuleMark(y: .value("Zero", 0.0))
                             .foregroundStyle(TRTheme.referenceLine)
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     } else if series.isIntraday, let startV = series.startValue {
-                        RuleMark(y: .value("Apertura", startV))
+                        RuleMark(y: .value("Open", startV))
                             .foregroundStyle(TRTheme.referenceLine)
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     }
 
-                    // Línea gris sutil del benchmark normalizado al inicio del rango
                     if let bench = benchmarkOverlay {
                         ForEach(bench.points) { bPt in
                             let byVal = isPerf ? bPt.equivalentGainEur : bPt.equivalentTotalEur
                             LineMark(
-                                x: .value("Índice", bPt.index),
+                                x: .value("Index", bPt.index),
                                 y: .value("Benchmark", byVal),
-                                series: .value("Serie", "Benchmark")
+                                series: .value("Series", "Benchmark")
                             )
                             .foregroundStyle(Color.secondary.opacity(0.55))
                             .lineStyle(StrokeStyle(lineWidth: 1.4, dash: [3, 3]))
                         }
                     }
 
-                    // Segunda línea gris discontinua: Capital invertido acumulado (solo en Valor total diario)
                     if !isPerf && !series.isIntraday {
                         ForEach(series.points) { pt in
                             LineMark(
-                                x: .value("Índice", pt.index),
-                                y: .value("Invertido", pt.capitalInvertido),
-                                series: .value("Serie", "Invertido")
+                                x: .value("Index", pt.index),
+                                y: .value("Invested", pt.capitalInvertido),
+                                series: .value("Series", "Invested")
                             )
                             .foregroundStyle(investedLineColor)
                             .lineStyle(StrokeStyle(lineWidth: 1.4, dash: [4, 4]))
@@ -432,21 +424,20 @@ struct OverviewView: View {
                         }
                     }
 
-                    // Curva principal
                     ForEach(series.points) { pt in
                         let yVal = isPerf ? pt.gananciaPeriodo : pt.valorCartera
                         LineMark(
-                            x: .value("Índice", pt.index),
-                            y: .value("Valor", yVal),
-                            series: .value("Serie", "Principal")
+                            x: .value("Index", pt.index),
+                            y: .value("Value", yVal),
+                            series: .value("Series", "Main")
                         )
                         .foregroundStyle(trendColor)
                         .lineStyle(StrokeStyle(lineWidth: isPerf ? 2.25 : 2.0, lineCap: .round, lineJoin: .round))
 
                         AreaMark(
-                            x: .value("Índice", pt.index),
+                            x: .value("Index", pt.index),
                             yStart: .value("Base", isPerf ? 0.0 : yDomain.lowerBound),
-                            yEnd: .value("Valor", yVal)
+                            yEnd: .value("Value", yVal)
                         )
                         .foregroundStyle(
                             LinearGradient(
@@ -457,7 +448,6 @@ struct OverviewView: View {
                         )
                     }
 
-                    // Guía vertical y punto activo al hacer hover
                     if let hp = hoveredPoint {
                         let yHover = isPerf ? hp.gananciaPeriodo : hp.valorCartera
                         RuleMark(x: .value("Hover", hp.index))
@@ -466,7 +456,7 @@ struct OverviewView: View {
 
                         PointMark(
                             x: .value("Hover", hp.index),
-                            y: .value("ValorHover", yHover)
+                            y: .value("HoverVal", yHover)
                         )
                         .symbolSize(46)
                         .foregroundStyle(trendColor)
@@ -500,7 +490,6 @@ struct OverviewView: View {
                 }
                 .frame(height: 215)
 
-                // Tooltip limpio flotante al pasar el ratón
                 if let hp = hoveredPoint {
                     hoverTooltipView(for: hp, isPerf: isPerf)
                         .padding(8)
@@ -519,30 +508,30 @@ struct OverviewView: View {
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(isPerf ? "Rendimiento" : "Ganancia")
+                    Text(isPerf ? l10n.t(.overviewTooltipPerformance) : l10n.t(.overviewTooltipGain))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     let val = isPerf ? pt.gananciaPeriodo : pt.gananciaAcumulada
-                    Text(TRFormatters.formatSignedEUR(val, privacy: privacy))
+                    Text(l10n.signedEur(val, privacy: privacy))
                         .font(.caption.bold())
                         .foregroundStyle(val >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme))
                         .monospacedDigit()
                 }
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Valor total")
+                    Text(l10n.t(.overviewTooltipTotalValue))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(TRFormatters.formatEUR(pt.valorCartera, privacy: privacy))
+                    Text(l10n.eur(pt.valorCartera, privacy: privacy))
                         .font(.caption.bold())
                         .monospacedDigit()
                 }
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Invertido")
+                    Text(l10n.t(.overviewTooltipInvested))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(TRFormatters.formatEUR(pt.capitalInvertido, privacy: privacy))
+                    Text(l10n.eur(pt.capitalInvertido, privacy: privacy))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -550,10 +539,10 @@ struct OverviewView: View {
 
                 if let bPt = benchPt, let bench = benchmarkOverlay {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(bench.option.titulo)
+                        Text(bench.option.titulo(lang: l10n.resolved))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Text(TRFormatters.formatPercent(bPt.returnPct, signed: true))
+                        Text(l10n.pct(bPt.returnPct, signed: true))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -570,22 +559,23 @@ struct OverviewView: View {
         )
     }
 
-    // MARK: - Controles rápidos (Saveback / Stockperk)
+    // MARK: - Quick Controls
 
     private var quickControlsBar: some View {
         @Bindable var bindableCoordinator = coordinator
         return HStack {
             Toggle(isOn: $bindableCoordinator.incluirPerksComoInvertido) {
-                Text("Incluir Saveback / Stockperk como capital invertido")
+                Text(l10n.t(.overviewPerksToggle))
                     .font(.subheadline)
             }
             .toggleStyle(.checkbox)
-            .help("Las participaciones de Saveback y Stockperk siempre se suman a tu patrimonio. Activa esta casilla para sumar también su importe al capital invertido.")
+            .help(l10n.t(.overviewPerksToggleHelp))
 
             Spacer()
 
             if let updated = coordinator.ultimaActualizacionPrecios {
-                Text("Actualizado: \(updated.formatted(date: .abbreviated, time: .shortened))")
+                let formattedDate = updated.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(l10n.locale))
+                Text(l10n.t(.overviewUpdatedFmt, formattedDate))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -599,30 +589,30 @@ struct OverviewView: View {
 
     private var secondaryKPIGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 14)], spacing: 14) {
-            kpiCard(title: "Comisiones totales", value: TRFormatters.formatEUR(resumen.comisionesTotales, privacy: privacy))
-            kpiCard(title: "Dividendos cobrados", value: TRFormatters.formatEUR(resumen.dividendosTotales, privacy: privacy))
-            kpiCard(title: "Intereses de liquidez", value: TRFormatters.formatEUR(resumen.interesesTotales, privacy: privacy))
-            kpiCard(title: "Activos valorados", value: "\(resumen.activosConPrecio) / \(resumen.posiciones.count)")
+            kpiCard(title: l10n.t(.overviewFeesTotal), value: l10n.eur(resumen.comisionesTotales, privacy: privacy))
+            kpiCard(title: l10n.t(.overviewDividendsTotal), value: l10n.eur(resumen.dividendosTotales, privacy: privacy))
+            kpiCard(title: l10n.t(.overviewInterestTotal), value: l10n.eur(resumen.interesesTotales, privacy: privacy))
+            kpiCard(title: l10n.t(.overviewValuedAssets), value: "\(resumen.activosConPrecio) / \(resumen.posiciones.count)")
         }
     }
 
-    // MARK: - Exposición por Divisa y Tipo de Activo (v1.3.0)
+    // MARK: - Exposición por Divisa y Tipo de Activo
 
     @ViewBuilder
     private var exposureSection: some View {
-        let exposure = coordinator.calcularExposicion(resumen: resumen)
+        let exposure = coordinator.calcularExposicion(resumen: resumen, lang: l10n.resolved)
         if !exposure.byCurrency.isEmpty || !exposure.byAssetType.isEmpty {
             HStack(alignment: .top, spacing: 14) {
                 exposureCard(
-                    title: "Exposición por divisa de cotización",
-                    subtitle: "Divisa original detectada en mercado",
+                    title: l10n.t(.overviewExposureCurrencyTitle),
+                    subtitle: l10n.t(.overviewExposureCurrencySubtitle),
                     slices: exposure.byCurrency,
                     palette: currencyBarColor(for:)
                 )
 
                 exposureCard(
-                    title: "Exposición por tipo de activo",
-                    subtitle: "Clasificación automática (editable en detalle de activo)",
+                    title: l10n.t(.overviewExposureTypeTitle),
+                    subtitle: l10n.t(.overviewExposureTypeSubtitle),
                     slices: exposure.byAssetType,
                     palette: assetTypeBarColor(for:)
                 )
@@ -662,11 +652,11 @@ struct OverviewView: View {
                                     .monospacedDigit()
                             }
                             Spacer()
-                            Text(TRFormatters.formatEUR(slice.amountEur, privacy: privacy))
+                            Text(l10n.eur(slice.amountEur, privacy: privacy))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
-                            Text(TRFormatters.formatPercent(slice.percentage))
+                            Text(l10n.pct(slice.percentage))
                                 .font(.caption.weight(.bold))
                                 .monospacedDigit()
                                 .frame(width: 54, alignment: .trailing)
@@ -732,13 +722,13 @@ struct OverviewView: View {
             Image(systemName: "doc.badge.plus")
                 .font(.system(size: 38, weight: .light))
                 .foregroundStyle(.secondary)
-            Text("Sin operaciones en «\(perfil.nombre)»")
+            Text(l10n.t(.overviewEmptyTitleFmt, perfil.nombre))
                 .font(.title3.bold())
-            Text("Arrastra aquí uno o varios CSV de Trade Republic o pulsa el botón inferior para importarlos.")
+            Text(l10n.t(.overviewEmptySubtitle))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
-            Button("Importar archivo CSV") {
+            Button(l10n.t(.overviewImportCSVButton)) {
                 onImportTap()
             }
             .buttonStyle(.borderedProminent)

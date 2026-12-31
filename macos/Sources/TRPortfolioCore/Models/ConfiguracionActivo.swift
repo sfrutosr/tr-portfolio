@@ -61,7 +61,16 @@ public enum TipoActivoExposicion: String, CaseIterable, Identifiable, Codable, H
     case materiasPrimas = "Materias primas / Oro"
 
     public var id: String { rawValue }
-    public var titulo: String { rawValue }
+    public var titulo: String { titulo(lang: .es) }
+
+    public func titulo(lang: ResolvedLanguage) -> String {
+        switch self {
+        case .etf: return L10n.tr(.assetTypeETF, lang: lang)
+        case .acciones: return L10n.tr(.assetTypeStocks, lang: lang)
+        case .cripto: return L10n.tr(.assetTypeCrypto, lang: lang)
+        case .materiasPrimas: return L10n.tr(.assetTypeCommodities, lang: lang)
+        }
+    }
 }
 
 /// Clasificación manual opcional del tipo de activo para un símbolo/ISIN concreto.
@@ -83,10 +92,12 @@ public enum CondicionAlertaPrecio: String, CaseIterable, Identifiable, Codable, 
 
     public var id: String { rawValue }
 
-    public var etiqueta: String {
+    public var etiqueta: String { etiqueta(lang: .es) }
+
+    public func etiqueta(lang: ResolvedLanguage) -> String {
         switch self {
-        case .porEncima: return "Sube por encima de"
-        case .porDebajo: return "Baja por debajo de"
+        case .porEncima: return L10n.tr(.alertCondAbove, lang: lang)
+        case .porDebajo: return L10n.tr(.alertCondBelow, lang: lang)
         }
     }
 

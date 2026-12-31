@@ -4,6 +4,18 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.4.0] — 2026-12-31
+
+### Añadido
+- **Soporte multiidioma completo (Español / Inglés) en Swift puro:**
+  - Nuevo gestor centralizado `LocalizationManager` / `L10n` con respaldo en `@AppStorage("appLanguage")` y 3 modos: **Automático (Sistema)**, **Español** y **English**.
+  - Selector de idioma en **Ajustes (`⌘,`)** que aplica el cambio **en caliente** sin reiniciar la app en barra lateral, toolbar, todas las vistas (`Resumen`, `Posiciones`, Treemap, `Detalle de activo`, `Fiscalidad` + PDF/CSV, `Rebalanceo`, `Simulador`, `Dividendos`, previsualización CSV, alertas y actualizador) y `MenuBarExtra`.
+  - Inyección reactiva de `Locale` (`es_ES` / `en_US`) para adaptar formatos numéricos y fechas, manteniendo el parser de CSV independiente del idioma de la interfaz.
+- **Documentación bilingüe en GitHub:** nuevo [`README.en.md`](README.en.md) y selector de idioma en la cabecera de `README.md` y `README.en.md`.
+- **Tests de integridad de localización:** test unitario que verifica que todas las claves de `L10nKey` existen en `es` y `en`, no están vacías y coinciden en especificadores de formato.
+
+---
+
 ## [1.3.0] — 2026-12-31
 
 ### Añadido
@@ -68,6 +80,7 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+[1.4.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.4.0
 [1.3.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.3.0
 [1.2.2]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.2.2
 [1.2.1]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.2.1

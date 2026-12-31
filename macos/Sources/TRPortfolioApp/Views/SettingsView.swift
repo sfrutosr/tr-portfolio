@@ -3,16 +3,15 @@ import SwiftUI
 import TRPortfolioCore
 import UniformTypeIdentifiers
 
-/// Vista nativa de Ajustes (`⌘,`) organizada en pestañas: General y actualizaciones, Alertas locales y Sincronización iCloud Drive.
 struct SettingsView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
+    @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
     @ViewState private var showingFolderImporter = false
     @ViewState private var localFeedback: String?
     @ViewState private var isErrorFeedback = false
 
-    // Controles para crear alerta de precio desde Ajustes
     @ViewState private var selectedAlertSymbol: String = ""
     @ViewState private var alertCondition: CondicionAlertaPrecio = .porDebajo
     @ViewState private var alertPriceText: String = ""
@@ -22,20 +21,20 @@ struct SettingsView: View {
         TabView {
             generalTab
                 .tabItem {
-                    Label("General", systemImage: "gearshape")
+                    Label(l10n.t(.settingsTabGeneral), systemImage: "gearshape")
                 }
 
             alertsTab
                 .tabItem {
-                    Label("Alertas", systemImage: "bell")
+                    Label(l10n.t(.settingsTabAlerts), systemImage: "bell")
                 }
 
             storageTab
                 .tabItem {
-                    Label("Sincronización", systemImage: "icloud")
+                    Label(l10n.t(.settingsTabSync), systemImage: "icloud")
                 }
         }
-        .frame(width: 580, height: 470)
+        .frame(width: 590, height: 520)
         .fileImporter(
             isPresented: $showingFolderImporter,
             allowedContentTypes: [.folder],
@@ -49,29 +48,58 @@ struct SettingsView: View {
                     isErrorFeedback = coordinator.errorMessage != nil
                 }
             case .failure(let error):
-                localFeedback = "No se pudo abrir la carpeta: \(error.localizedDescription)"
+                localFeedback = l10n.t(.settingsFolderOpenErrorFmt, error.localizedDescription)
                 isErrorFeedback = true
             }
         }
     }
 
-    // MARK: - Pestaña 1: General y Actualizaciones
+    // MARK: - Pestaña 1: General, Idioma y Actualizaciones
 
     private var generalTab: some View {
         @Bindable var bindableCoordinator = coordinator
+        @Bindable var bindableL10n = l10n
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // Selector de idioma (Automático / Español / English) con cambio en caliente
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Interfaz y barra de menú", systemImage: "menubar.rectangle")
+                    Label(l10n.t(.settingsLanguageSection), systemImage: "globe")
+                        .font(.headline)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(l10n.t(.settingsLanguagePicker))
+                                .font(.body.weight(.medium))
+                            Spacer()
+                            Picker("", selection: $bindableL10n.selection) {
+                                Text(l10n.t(.langSystem)).tag(AppLanguage.system)
+                                Text(l10n.t(.langSpanish)).tag(AppLanguage.es)
+                                Text(l10n.t(.langEnglish)).tag(AppLanguage.en)
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(width: 310)
+                        }
+
+                        Text(l10n.t(.settingsLanguageHint))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(14)
+                    .trCard(cornerRadius: 12, thin: true)
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(l10n.t(.settingsInterfaceSection), systemImage: "menubar.rectangle")
                         .font(.headline)
 
                     VStack(alignment: .leading, spacing: 10) {
                         Toggle(isOn: $bindableCoordinator.showMenuBarExtra) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Mostrar widget en la barra de menú")
+                                Text(l10n.t(.settingsShowMenuBarTitle))
                                     .font(.body.weight(.medium))
-                                Text("Consulta patrimonio, variación 1D y top 3 activos desde la barra superior de macOS.")
+                                Text(l10n.t(.settingsShowMenuBarSub))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -82,9 +110,9 @@ struct SettingsView: View {
 
                         Toggle(isOn: $bindableCoordinator.privacyMode) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Modo Privacidad activo (⌘P)")
+                                Text(l10n.t(.settingsPrivacyTitle))
                                     .font(.body.weight(.medium))
-                                Text("Oculta todos los importes en euros (•••• €) manteniendo visibles porcentajes y gráficas.")
+                                Text(l10n.t(.settingsPrivacySub))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -95,10 +123,9 @@ struct SettingsView: View {
                     .trCard(cornerRadius: 12, thin: true)
                 }
 
-                // Comprobador de versiones en GitHub Releases
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Label("Actualizaciones", systemImage: "arrow.down.circle")
+                        Label(l10n.t(.settingsUpdatesSection), systemImage: "arrow.down.circle")
                             .font(.headline)
                         Spacer()
                         TRBadgePill(text: "v\(coordinator.currentAppVersion)", color: .secondary)
@@ -109,7 +136,7 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("GitHub Releases (sfrutosr/tr-portfolio)")
                                     .font(.body.weight(.medium))
-                                Text("Comprueba manualmente si existe una versión más reciente para macOS.")
+                                Text(l10n.t(.settingsUpdatesSubtitle))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -122,10 +149,10 @@ struct SettingsView: View {
                                 if coordinator.isCheckingUpdates {
                                     HStack(spacing: 6) {
                                         ProgressView().controlSize(.small)
-                                        Text("Buscando…")
+                                        Text(l10n.t(.settingsCheckingUpdates))
                                     }
                                 } else {
-                                    Label("Buscar actualizaciones", systemImage: "arrow.clockwise")
+                                    Label(l10n.t(.settingsCheckUpdatesButton), systemImage: "arrow.clockwise")
                                 }
                             }
                             .buttonStyle(.borderedProminent)
@@ -139,7 +166,7 @@ struct SettingsView: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "checkmark.circle.fill")
                                         .foregroundStyle(TRTheme.positive(colorScheme))
-                                    Text("Tienes la última versión disponible (v\(cur) · último release \(latest)).")
+                                    Text(l10n.t(.settingsUpToDateFmt, cur, latest))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -148,10 +175,10 @@ struct SettingsView: View {
                                     HStack {
                                         Image(systemName: "sparkles")
                                             .foregroundStyle(TRTheme.positive(colorScheme))
-                                        Text("Nueva versión disponible: \(release.tagName)")
+                                        Text(l10n.t(.settingsNewVersionFmt, release.tagName))
                                             .font(.subheadline.weight(.semibold))
                                         Spacer()
-                                        Button("Abrir en GitHub") {
+                                        Button(l10n.t(.settingsOpenGitHub)) {
                                             NSWorkspace.shared.open(release.htmlURL)
                                         }
                                         .buttonStyle(.borderedProminent)
@@ -183,7 +210,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Pestaña 2: Alertas Locales (Precio y Rebalanceo)
+    // MARK: - Pestaña 2: Alertas
 
     private var alertsTab: some View {
         let rebalanceCfg = coordinator.alertaRebalanceo
@@ -198,9 +225,8 @@ struct SettingsView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // Alerta de rebalanceo
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Alerta de rebalanceo (Target Allocation)", systemImage: "slider.horizontal.3")
+                    Label(l10n.t(.settingsRebalanceAlertSection), systemImage: "slider.horizontal.3")
                         .font(.headline)
 
                     VStack(alignment: .leading, spacing: 10) {
@@ -216,9 +242,9 @@ struct SettingsView: View {
                             }
                         )) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Avisar si algún activo se desvía de su % objetivo")
+                                Text(l10n.t(.settingsRebalanceAlertToggle))
                                     .font(.body.weight(.medium))
-                                Text("Se evalúa localmente al actualizar precios (máximo un aviso cada 24 h por activo).")
+                                Text(l10n.t(.settingsRebalanceAlertSub))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -226,7 +252,7 @@ struct SettingsView: View {
                         .toggleStyle(.switch)
 
                         HStack(spacing: 12) {
-                            Text("Umbral de desviación:")
+                            Text(l10n.t(.settingsRebalanceThreshold))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Slider(
@@ -245,7 +271,7 @@ struct SettingsView: View {
                                 step: 0.5
                             )
                             .disabled(!rebalanceCfg.activa)
-                            Text("±\(TRFormatters.formatPercent(rebalanceCfg.umbralDesviacionPct))")
+                            Text("±\(l10n.pct(rebalanceCfg.umbralDesviacionPct))")
                                 .font(.caption.weight(.semibold))
                                 .monospacedDigit()
                                 .frame(width: 58, alignment: .trailing)
@@ -255,20 +281,19 @@ struct SettingsView: View {
                     .trCard(cornerRadius: 12, thin: true)
                 }
 
-                // Alertas de precio
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Alertas de precio en EUR", systemImage: "bell.badge")
+                    Label(l10n.t(.settingsPriceAlertsSection), systemImage: "bell.badge")
                         .font(.headline)
 
                     VStack(alignment: .leading, spacing: 10) {
                         if availableAssets.isEmpty {
-                            Text("Importa un CSV primero para configurar alertas sobre tus activos.")
+                            Text(l10n.t(.settingsPriceAlertsNeedCSV))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
                             HStack(spacing: 8) {
-                                Picker("Activo", selection: $selectedAlertSymbol) {
-                                    Text("Seleccionar activo…").tag("")
+                                Picker("", selection: $selectedAlertSymbol) {
+                                    Text(l10n.t(.settingsSelectAsset)).tag("")
                                     ForEach(availableAssets, id: \.simbolo) { asset in
                                         Text(asset.nombre).tag(asset.simbolo)
                                     }
@@ -276,9 +301,9 @@ struct SettingsView: View {
                                 .labelsHidden()
                                 .frame(maxWidth: .infinity)
 
-                                Picker("Condición", selection: $alertCondition) {
+                                Picker("", selection: $alertCondition) {
                                     ForEach(CondicionAlertaPrecio.allCases) { cond in
-                                        Text(cond.etiqueta).tag(cond)
+                                        Text(cond.etiqueta(lang: l10n.resolved)).tag(cond)
                                     }
                                 }
                                 .labelsHidden()
@@ -289,15 +314,15 @@ struct SettingsView: View {
                                     .monospacedDigit()
                                     .frame(width: 82)
 
-                                Button("Añadir") {
+                                Button(l10n.t(.commonAdd)) {
                                     guard !selectedAlertSymbol.isEmpty,
                                           let chosen = availableAssets.first(where: { $0.simbolo == selectedAlertSymbol }) else {
-                                        alertFormError = "Elige un activo."
+                                        alertFormError = l10n.t(.settingsSelectAssetError)
                                         return
                                     }
                                     let parsed = CSVImporter.parseNumber(alertPriceText)
                                     guard parsed.isFinite, parsed > 0 else {
-                                        alertFormError = "Introduce un precio objetivo válido (> 0 €)."
+                                        alertFormError = l10n.t(.detailPriceAlertInvalid)
                                         return
                                     }
                                     alertFormError = nil
@@ -332,15 +357,15 @@ struct SettingsView: View {
                                             Text(alert.nombreActivo)
                                                 .font(.caption.weight(.semibold))
                                                 .lineLimit(1)
-                                            Text("\(alert.simbolo) · \(alert.condicion.etiqueta) \(TRFormatters.formatEUR(alert.precioObjetivoEur))")
+                                            Text("\(alert.simbolo) · \(alert.condicion.etiqueta(lang: l10n.resolved)) \(l10n.eur(alert.precioObjetivoEur))")
                                                 .font(.caption2)
                                                 .foregroundStyle(.secondary)
                                                 .monospacedDigit()
                                         }
                                         Spacer()
                                         if alert.disparada {
-                                            TRBadgePill(text: "Disparada", color: .orange)
-                                            Button("Re-armar") {
+                                            TRBadgePill(text: l10n.t(.detailAlertTriggered), color: .orange)
+                                            Button(l10n.t(.detailAlertRearm)) {
                                                 coordinator.rearmarAlertaPrecio(id: alert.id)
                                             }
                                             .buttonStyle(.link)
@@ -371,7 +396,7 @@ struct SettingsView: View {
                                 }
                             }
                         } else if !availableAssets.isEmpty {
-                            Text("No tienes alertas de precio activas. También puedes añadirlas desde la vista de detalle de cualquier activo.")
+                            Text(l10n.t(.settingsNoPriceAlertsHint))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -380,7 +405,7 @@ struct SettingsView: View {
                     .trCard(cornerRadius: 12, thin: true)
                 }
 
-                Text("Las notificaciones son 100 % locales (UserNotifications) y solo solicitan permiso a macOS cuando activas alguna alerta.")
+                Text(l10n.t(.settingsNotificationsFootnote))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -388,28 +413,28 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Pestaña 3: Almacenamiento y Sincronización (iCloud Drive)
+    // MARK: - Pestaña 3: Sincronización
 
     private var storageTab: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Label("Almacenamiento y sincronización", systemImage: "icloud")
+                    Label(l10n.t(.settingsStorageSection), systemImage: "icloud")
                         .font(.headline)
                     Spacer()
                     TRBadgePill(
-                        text: coordinator.isUsingCustomFolder ? "Carpeta personalizada" : "Local por defecto",
+                        text: coordinator.isUsingCustomFolder ? l10n.t(.settingsBadgeCustomFolder) : l10n.t(.settingsBadgeLocalDefault),
                         color: coordinator.isUsingCustomFolder ? .blue : .secondary
                     )
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Por defecto, tus datos se guardan localmente en Application Support. Si quieres sincronizar tu cartera entre varios Mac, selecciona una carpeta dentro de **iCloud Drive** (o cualquier carpeta sincronizada).")
+                    Text(l10n.t(.settingsStorageDescription))
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("UBICACIÓN ACTIVA")
+                        Text(l10n.t(.settingsActiveLocation))
                             .font(.caption2.weight(.semibold))
                             .tracking(0.4)
                             .foregroundStyle(.secondary)
@@ -423,7 +448,7 @@ struct SettingsView: View {
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
                             Spacer()
-                            Button("Mostrar") {
+                            Button(l10n.t(.commonShow)) {
                                 if let url = coordinator.activeStorageURL {
                                     NSWorkspace.shared.activateFileViewerSelecting([url])
                                 } else {
@@ -441,11 +466,11 @@ struct SettingsView: View {
                         Button {
                             showingFolderImporter = true
                         } label: {
-                            Label("Elegir carpeta (iCloud Drive…)", systemImage: "folder.badge.plus")
+                            Label(l10n.t(.settingsChooseFolder), systemImage: "folder.badge.plus")
                         }
                         .buttonStyle(.borderedProminent)
 
-                        Button("Volver a almacenamiento local") {
+                        Button(l10n.t(.settingsBackToLocal)) {
                             coordinator.volverAlmacenamientoLocal()
                             localFeedback = coordinator.errorMessage ?? coordinator.statusMessage
                             isErrorFeedback = coordinator.errorMessage != nil

@@ -13,6 +13,17 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    func title(lang: ResolvedLanguage) -> String {
+        switch self {
+        case .resumen: return L10n.tr(.sidebarResumen, lang: lang)
+        case .posiciones: return L10n.tr(.sidebarPosiciones, lang: lang)
+        case .fiscalidad: return L10n.tr(.sidebarFiscalidad, lang: lang)
+        case .rebalanceo: return L10n.tr(.sidebarRebalanceo, lang: lang)
+        case .simulador: return L10n.tr(.sidebarSimulador, lang: lang)
+        case .dividendos: return L10n.tr(.sidebarDividendos, lang: lang)
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .resumen: return "chart.line.uptrend.xyaxis"
@@ -116,6 +127,10 @@ final class PortfolioCoordinator {
 
     // MARK: - Ubicación de almacenamiento (Local / iCloud Drive)
 
+    private var activeLang: ResolvedLanguage {
+        L10n.currentLanguage()
+    }
+
     /// Cambia la carpeta de persistencia (ej. una carpeta en iCloud Drive) guardando un bookmark persistente.
     /// Si ya existe un `portfolio-store.json` en esa carpeta, lo carga automáticamente; si no existe, guarda los datos actuales allí.
     func cambiarCarpetaAlmacenamiento(a folderURL: URL) {
@@ -129,14 +144,14 @@ final class PortfolioCoordinator {
                 self.selectedProfileID = loaded.perfiles.first?.id
                 self.ultimaActualizacionPrecios = loaded.mapeos.compactMap(\.ultimaActualizacion).max()
                 errorMessage = nil
-                statusMessage = "Sincronizado con carpeta existente: \(folderURL.lastPathComponent) (\(loaded.perfiles.count) perfiles)"
+                statusMessage = L10n.format(.statusStorageSyncedExistingFmt, arguments: [folderURL.lastPathComponent, loaded.perfiles.count], lang: activeLang)
             } else {
                 try newRepo.save(database)
                 errorMessage = nil
-                statusMessage = "Datos guardados y sincronizados en \(folderURL.lastPathComponent)"
+                statusMessage = L10n.format(.statusStorageSyncedNewFmt, arguments: [folderURL.lastPathComponent], lang: activeLang)
             }
         } catch {
-            errorMessage = "No se pudo configurar la carpeta seleccionada: \(error.localizedDescription)"
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -147,9 +162,9 @@ final class PortfolioCoordinator {
         do {
             try localRepo.save(database)
             errorMessage = nil
-            statusMessage = "Almacenamiento restaurado a carpeta local (Application Support)."
+            statusMessage = L10n.tr(.statusStorageRestoredLocal, lang: activeLang)
         } catch {
-            errorMessage = "No se pudo guardar en almacenamiento local: \(error.localizedDescription)"
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -242,7 +257,7 @@ final class PortfolioCoordinator {
         pendingCSVPreview = nil
         errorMessage = nil
         isWorking = true
-        statusMessage = "Guardando \(preview.nuevasTransacciones.count) operaciones nuevas..."
+        statusMessage = L10n.format(.statusImportSavingFmt, arguments: [preview.nuevasTransacciones.count], lang: activeLang)
 
         let summary = CSVImporter.commitPreview(preview, perfilID: perfil.id, database: &database)
         persist()
@@ -255,7 +270,7 @@ final class PortfolioCoordinator {
         }
 
         if errorMessage == nil {
-            statusMessage = "Importación lista: +\(summary.insertadas) nuevas (\(summary.duplicadas) duplicadas omitidas)"
+            statusMessage = L10n.format(.statusImportDoneFmt, arguments: [summary.insertadas, summary.duplicadas], lang: activeLang)
         }
         isWorking = false
     }
@@ -275,7 +290,7 @@ final class PortfolioCoordinator {
         guard total > 0 else { return }
 
         for (idx, sym) in simbolos.enumerated() {
-            statusMessage = "Resolviendo \(idx + 1)/\(total) activos (\(sym))..."
+            statusMessage = L10n.format(.statusResolvingFmt, arguments: [idx + 1, total, sym], lang: activeLang)
             do {
                 let resolved = try await yahooService.resolveTicker(for: sym, fallbackName: nombres[sym])
                 let snapshot = try? await yahooService.fetchMarketData(for: resolved.tickerYahoo)
@@ -439,7 +454,7 @@ final class PortfolioCoordinator {
         }
 
         guard !database.mapeos.isEmpty else {
-            if !silencioso { statusMessage = "No hay activos todavía para actualizar precios." }
+            if !silencioso { statusMessage = L10n.tr(.statusNoAssetsToRefresh, lang: activeLang) }
             isWorking = false
             return
         }
@@ -464,7 +479,7 @@ final class PortfolioCoordinator {
             )
 
             if needsReResolve {
-                if !silencioso { statusMessage = "Verificando ticker \(idx + 1)/\(total) (\(sym))..." }
+                if !silencioso { statusMessage = L10n.format(.statusVerifyingTickerFmt, arguments: [idx + 1, total, sym], lang: activeLang) }
                 if let resolved = try? await yahooService.resolveTicker(
                     for: sym,
                     fallbackName: database.mapeos[idx].nombre.isEmpty ? nil : database.mapeos[idx].nombre
@@ -479,7 +494,7 @@ final class PortfolioCoordinator {
             }
 
             guard !ticker.isEmpty else { continue }
-            if !silencioso { statusMessage = "Actualizando precios \(idx + 1)/\(total) (\(ticker))..." }
+            if !silencioso { statusMessage = L10n.format(.statusRefreshingPricesFmt, arguments: [idx + 1, total, ticker], lang: activeLang) }
 
             do {
                 let snap = try await yahooService.fetchMarketData(for: ticker)
@@ -515,8 +530,8 @@ final class PortfolioCoordinator {
         await evaluarAlertasLocales(perfil: perfil ?? activeProfile)
         if !silencioso {
             let userTotal = database.mapeos.filter { !$0.simbolo.hasPrefix("__BENCH_") }.count
-            let fxNote = convertidosFX > 0 ? " · \(convertidosFX) con conversión FX a EUR" : ""
-            statusMessage = "Precios actualizados (\(actualizados)/\(userTotal) activos\(fxNote))"
+            let fxNote = convertidosFX > 0 ? L10n.format(.statusFXSuffixFmt, arguments: [convertidosFX], lang: activeLang) : ""
+            statusMessage = L10n.format(.statusPricesUpdatedFmt, arguments: [actualizados, userTotal, fxNote], lang: activeLang)
         }
         isWorking = false
     }
@@ -554,10 +569,11 @@ final class PortfolioCoordinator {
         persist()
     }
 
-    func calcularExposicion(resumen: ResumenCartera) -> PortfolioExposure {
+    func calcularExposicion(resumen: ResumenCartera, lang: ResolvedLanguage? = nil) -> PortfolioExposure {
         ExposureEngine.computeExposure(
             posiciones: resumen.posiciones,
-            overrides: clasificacionesActivosPorSimbolo()
+            overrides: clasificacionesActivosPorSimbolo(),
+            lang: lang ?? activeLang
         )
     }
 
@@ -594,7 +610,7 @@ final class PortfolioCoordinator {
         )
         database.alertasPrecio.append(alerta)
         persist()
-        statusMessage = "Alerta creada para \(nombreActivo): \(condicion.simboloCorto) \(TRFormatters.formatEUR(precioObjetivoEur))"
+        statusMessage = L10n.format(.statusAlertCreatedFmt, arguments: [nombreActivo, condicion.simboloCorto, TRFormatters.formatEUR(precioObjetivoEur, lang: activeLang)], lang: activeLang)
     }
 
     func alternarAlertaPrecio(id: UUID) async {
@@ -655,9 +671,9 @@ final class PortfolioCoordinator {
 
                 await LocalNotificationService.shared.post(
                     identifier: "price-alert-\(alert.id.uuidString)",
-                    title: "Alerta de precio · \(alert.nombreActivo)",
-                    subtitle: "\(alert.condicion.etiqueta) \(TRFormatters.formatEUR(alert.precioObjetivoEur))",
-                    body: "Cotización actual: \(TRFormatters.formatEUR(currentPrice)) (\(m.tickerYahoo))."
+                    title: L10n.format(.notifPriceAlertTitleFmt, arguments: [alert.nombreActivo], lang: activeLang),
+                    subtitle: "\(alert.condicion.etiqueta(lang: activeLang)) \(TRFormatters.formatEUR(alert.precioObjetivoEur, lang: activeLang))",
+                    body: L10n.format(.notifPriceAlertBodyFmt, arguments: [TRFormatters.formatEUR(currentPrice, lang: activeLang), m.tickerYahoo], lang: activeLang)
                 )
             }
         }
@@ -678,12 +694,14 @@ final class PortfolioCoordinator {
                 database.alertaRebalanceo.ultimaNotificacionPorSimbolo[sym] = now
                 changed = true
 
-                let dir = row.desviacionPct > 0 ? "sobreponderado" : "infraponderado"
+                let dir = row.desviacionPct > 0
+                    ? L10n.tr(.notifOverweight, lang: activeLang)
+                    : L10n.tr(.notifUnderweight, lang: activeLang)
                 await LocalNotificationService.shared.post(
                     identifier: "rebalance-alert-\(sym)",
-                    title: "Desviación de rebalanceo · \(row.nombre)",
-                    subtitle: "Desviación \(TRFormatters.formatPercent(row.desviacionPct, signed: true)) (umbral ±\(TRFormatters.formatPercent(threshold)))",
-                    body: "Actual: \(TRFormatters.formatPercent(row.pesoActualPct)) vs objetivo \(TRFormatters.formatPercent(row.pesoObjetivoPct)) (\(dir))."
+                    title: L10n.format(.notifRebalanceTitleFmt, arguments: [row.nombre], lang: activeLang),
+                    subtitle: L10n.format(.notifRebalanceSubFmt, arguments: [TRFormatters.formatPercent(row.desviacionPct, signed: true, lang: activeLang), TRFormatters.formatPercent(threshold, lang: activeLang)], lang: activeLang),
+                    body: L10n.format(.notifRebalanceBodyFmt, arguments: [TRFormatters.formatPercent(row.pesoActualPct, lang: activeLang), TRFormatters.formatPercent(row.pesoObjetivoPct, lang: activeLang), dir], lang: activeLang)
                 )
             }
         }
@@ -743,7 +761,7 @@ final class PortfolioCoordinator {
             database.ajustesCoste.append(ajuste)
         }
         persist()
-        statusMessage = "Coste manual guardado para \(sym) (\(TRFormatters.formatEUR(importeEur)))"
+        statusMessage = L10n.format(.statusCostSavedFmt, arguments: [sym, TRFormatters.formatEUR(importeEur, lang: activeLang)], lang: activeLang)
     }
 
     /// Elimina un ajuste manual de coste existente.
@@ -751,7 +769,7 @@ final class PortfolioCoordinator {
         let sym = simbolo.uppercased()
         database.ajustesCoste.removeAll { $0.perfilID == perfil.id && $0.simbolo == sym }
         persist()
-        statusMessage = "Ajuste manual eliminado para \(sym)"
+        statusMessage = L10n.format(.statusCostDeletedFmt, arguments: [sym], lang: activeLang)
     }
 
     // MARK: - Objetivos de Rebalanceo
@@ -798,13 +816,13 @@ final class PortfolioCoordinator {
             }
         }
         persist()
-        statusMessage = "Objetivos igualados al peso actual de la cartera."
+        statusMessage = L10n.tr(.statusObjectivesMatched, lang: activeLang)
     }
 
     func limpiarObjetivosRebalanceo(perfil: Perfil) {
         database.objetivosRebalanceo.removeAll { $0.perfilID == perfil.id }
         persist()
-        statusMessage = "Objetivos de rebalanceo limpiados."
+        statusMessage = L10n.tr(.statusObjectivesCleared, lang: activeLang)
     }
 
     // MARK: - Cálculos Fase 3 (Fiscalidad, Rebalanceo, Simulador, Dividendos)
@@ -849,18 +867,18 @@ final class PortfolioCoordinator {
         )
     }
 
-    func calcularBaselineSimulador(perfil: Perfil, resumen: ResumenCartera) -> SimulatorBaseline {
+    func calcularBaselineSimulador(perfil: Perfil, resumen: ResumenCartera, lang: ResolvedLanguage? = nil) -> SimulatorBaseline {
         let txs = database.transacciones
             .filter { $0.perfilID == perfil.id }
             .map(TxSnapshot.init(from:))
-        return SimulatorEngine.computeBaseline(transacciones: txs, resumen: resumen)
+        return SimulatorEngine.computeBaseline(transacciones: txs, resumen: resumen, lang: lang ?? activeLang)
     }
 
-    func calcularIngresosPasivos(perfil: Perfil) -> PassiveIncomeReport {
+    func calcularIngresosPasivos(perfil: Perfil, lang: ResolvedLanguage? = nil) -> PassiveIncomeReport {
         let txs = database.transacciones
             .filter { $0.perfilID == perfil.id }
             .map(TxSnapshot.init(from:))
-        return PassiveIncomeEngine.computeReport(transacciones: txs)
+        return PassiveIncomeEngine.computeReport(transacciones: txs, lang: lang ?? activeLang)
     }
 
     // MARK: - Backup / Restauración (.json)
@@ -882,14 +900,14 @@ final class PortfolioCoordinator {
             self.ultimaActualizacionPrecios = restored.mapeos.compactMap(\.ultimaActualizacion).max()
             persist()
             errorMessage = nil
-            statusMessage = "Backup restaurado: \(restored.perfiles.count) perfiles, \(restored.transacciones.count) operaciones y \(restored.mapeos.count) tickers."
+            statusMessage = L10n.format(.statusBackupRestoredFmt, arguments: [restored.perfiles.count, restored.transacciones.count, restored.mapeos.count], lang: activeLang)
         } catch {
-            errorMessage = "No se pudo restaurar el backup JSON: \(error.localizedDescription)"
+            errorMessage = error.localizedDescription
         }
     }
 
     /// Calcula la serie temporal de evolución (1D, 1S, 1M, YTD, 1A, Todo) para el perfil activo.
-    func calcularSerieTemporal(perfil: Perfil, range: HeroChartRange? = nil) -> PortfolioEvolutionSeries {
+    func calcularSerieTemporal(perfil: Perfil, range: HeroChartRange? = nil, lang: ResolvedLanguage? = nil) -> PortfolioEvolutionSeries {
         let txs = database.transacciones
             .filter { $0.perfilID == perfil.id }
             .map(TxSnapshot.init(from:))
@@ -904,7 +922,8 @@ final class PortfolioCoordinator {
             range: range ?? heroRange,
             mapeos: database.mapeos,
             ajustesPorSimbolo: ajusteDict,
-            incluirPerksComoInvertido: incluirPerksComoInvertido
+            incluirPerksComoInvertido: incluirPerksComoInvertido,
+            lang: lang ?? activeLang
         )
     }
 

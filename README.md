@@ -1,49 +1,65 @@
-# Portfolio TR — Dashboard local de inversiones para Trade Republic
+# Portfolio TR — Análisis local y privado de carteras de Trade Republic
 
-Herramienta web **100 % local y privada** (HTML, CSS y JavaScript puro, sin backend ni servidores externos) diseñada para gestionar, visualizar y analizar carteras de inversión a partir de los archivos CSV exportados de **Trade Republic**.
+Proyecto Open Source **100 % local y privado** (sin backend ni servidores externos) para gestionar, visualizar y analizar carteras de inversión familiares a partir de los archivos CSV exportados de **Trade Republic**.
 
-Todos tus datos permanecen únicamente en el navegador (`localStorage`) y en tu propio equipo. Ninguna operación, saldo o archivo CSV se envía nunca a ningún servidor.
+Incluye dos ediciones dentro del mismo repositorio:
+1. **App nativa para macOS v1.0 (`macos/`):** escrita en **Swift, SwiftUI y Swift Charts** (macOS 14+), sin dependencias de Python ni servidores.
+2. **Dashboard web local (`index.html`):** HTML, CSS y JavaScript puro con Chart.js que funciona directamente abriendo el archivo vía `file://`.
 
-> **En desarrollo:** actualmente está en desarrollo una **app nativa para macOS en SwiftUI** que compartirá la misma filosofía local y privada.
-
----
-
-## Características principales
-
-- **Múltiples perfiles familiares aislados:** crea, renombra y elimina perfiles independientes sin mezclar nunca operaciones entre sí.
-- **Importación incremental de CSV sin duplicados:** arrastra y suelta uno o varios archivos CSV de Trade Republic; filtra automáticamente tarjetas/ingresos de efectivo y evita duplicados mediante `transaction_id`.
-- **Gráfico principal estilo Trade Republic:** curva lineal minimalista con rangos **`1D` | `1S` | `1M` | `YTD` | `1A` | `Todo`** y selector entre **Rendimiento (€)** (beneficio neto sin escalones de aportaciones DCA) y **Valor total (€)** (con curva discontinua de capital invertido).
-- **Cotizaciones locales automáticas y respaldo manual:** script en Python (`actualizar_precios.py`) con `yfinance` que genera `precios.js` y `precios.json` (con histórico diario, intradía y detección automática de splits) para funcionar directamente abriendo `index.html` vía `file://`, más edición manual de precios desde la tabla.
-- **Motor financiero FIFO:** cálculo exacto de posiciones abiertas, ventas parciales/totales, splits automáticos y manuales, ajuste manual de coste en transferencias externas y control opcional de `BENEFITS_SAVEBACK` / `STOCKPERK`.
-- **Métricas avanzadas y visualizaciones:**
-  - **TIR anualizada real (`XIRR`)** sobre flujos reales de caja.
-  - **Treemap (mapa de calor)** por valor actual o capital invertido coloreado por rentabilidad.
-  - **Comparativa mensual de dividendos e intereses** por año.
-  - **Pestaña de Rebalanceo (*Target Allocation*):** sugiere en qué activos invertir la próxima aportación sin necesidad de vender.
-  - **Pestaña de Fiscalidad / Cerradas:** resumen informativo de ventas cerradas por método FIFO e ingresos pasivos por ejercicio.
-  - **Simulador de proyección de cartera:** interés compuesto con horizonte configurable de **1 a 60 años** precargado con tus datos reales.
-- **Copias de seguridad locales:** exportación y restauración completa en `.json` (perfiles, transacciones, precios manuales, splits, ajustes de coste y objetivos de rebalanceo).
-- **Diseño minimalista:** modo oscuro y modo claro de alto contraste.
+Todos tus datos permanecen únicamente en tu propio equipo. Ninguna operación, saldo o archivo CSV se envía nunca a ningún servidor.
 
 ---
 
-## Primeros pasos
+## App nativa para macOS — v1.0 (`macos/`)
 
-### 1. Configurar los tickers y precios locales
+Disponible ya en su **versión 1.0** lista para compilar y empaquetar como `.app` nativa sin necesidad de instalar Xcode completo (basta con los Command Line Tools de Apple: `xcode-select --install`).
 
-Copia el archivo de ejemplo y añade los ISIN de tus activos con su ticker correspondiente en Yahoo Finance:
+### Funcionalidades de la app macOS v1.0
+- **100 % nativa y sin Python:** SwiftUI + Swift Charts + almacenamiento local atómico en JSON (`~/Library/Application Support/TRPortfolio/portfolio-store.json`).
+- **Múltiples perfiles aislados:** crea perfiles independientes y arrastra tus CSV de Trade Republic (con deduplicación automática por `transaction_id` y soporte para transferencias cripto con `amount` vacío).
+- **Resolución automática de ISINs y conversión FX a EUR:** detecta automáticamente el mejor ticker de Yahoo Finance (priorizando `.DE` Xetra, `.F` Fráncfort y bolsas `EUR`, además de `<SIMBOLO>-EUR` para cripto), descarga histórico diario, velas intradía 15m y splits, y convierte automáticamente cualquier divisa extranjera (`USD`, `HKD`, `GBP`/`GBp`) a **EUR** con distintivo `USD→EUR` / `HKD→EUR`.
+- **Resumen estilo Trade Republic (`Swift Charts`):**
+  - Patrimonio total, variación real del rango (**`1D` | `1S` | `1M` | `YTD` | `1A` | `Todo`**) descontando aportaciones DCA y **TIR anualizada real (`XIRR`)**.
+  - Selector entre **Rendimiento (€)** (beneficio neto con línea horizontal en `0 €`) y **Valor total (€)** (con segunda línea discontinua de capital invertido acumulado), con tooltip interactivo al pasar el ratón.
+  - Opción rápida para incluir o excluir `BENEFITS_SAVEBACK` / `STOCKPERK` como capital invertido.
+- **Posiciones agregadas:** tabla compacta con splits aplicados, fecha del último cierre, badge de conversión FX y ajuste manual del coste de adquisición (lápiz por activo).
+- **Fiscalidad (IRPF · FIFO):** ventas cerradas con método FIFO (incluyendo splits y comisiones) y resumen anual de dividendos e intereses por ejercicio.
+- **Rebalanceo objetivo (*Target Allocation*):** edición de `% objetivo` por activo y cálculo automático de la próxima aportación recomendada sin vender.
+- **Simulador a 60 años:** proyección de interés compuesto (1 a 60 años) precargada con tu patrimonio real, compras mensuales y `XIRR`.
+- **Dividendos e intereses:** gráfico de barras comparativo por mes (`Ene`–`Dic`) y año, con totales anuales y media mensual.
+- **Copias de seguridad locales:** **Archivo → Exportar backup (.json)** (`⇧⌘E`) y **Restaurar backup (.json)**.
+
+### Compilar, probar y empaquetar `.app`
+
+```bash
+cd macos
+
+# Ejecutar tests unitarios
+swift test
+
+# Ejecutar en modo desarrollo
+swift run TRPortfolioApp
+
+# Compilar en modo release y generar build/Portfolio TR.app + ZIP para Releases
+./build_app.sh
+```
+
+El script `macos/build_app.sh` genera `macos/build/Portfolio TR.app` (con firma ad-hoc local, lista para arrastrar a `/Applications`) y `macos/build/Portfolio-TR-v1.0.0-macOS.zip`. Más detalles en [macos/README.md](macos/README.md).
+
+---
+
+## Dashboard web local (referencia)
+
+También se mantiene intacta la versión web 100 % local en la raíz del repositorio (`index.html`, `css/`, `js/`), con las mismas reglas financieras, Treemap, simulador a 60 años y modo oscuro/claro.
+
+### Puesta en marcha rápida (versión web)
 
 ```bash
 cp tickers.example.json tickers.json
-```
-
-Si quieres probar la interfaz antes de descargar precios reales, puedes copiar el archivo de ejemplo:
-
-```bash
 cp precios.example.js precios.js
 ```
 
-Para actualizar cotizaciones reales, históricos diarios/intradía y splits con Python:
+Para actualizar cotizaciones reales con Python en la versión web:
 
 ```bash
 python3 -m venv .venv
@@ -51,23 +67,16 @@ python3 -m venv .venv
 .venv/bin/python actualizar_precios.py
 ```
 
-En macOS también puedes hacer doble clic en `Actualizar_Precios.command`, que actualiza `precios.json` y `precios.js` y abre automáticamente `index.html`.
-
-### 2. Abrir el dashboard
-
-Abre `index.html` directamente en tu navegador (funciona mediante `file://`, sin necesidad de levantar ningún servidor local).
-
-1. Crea tu primer perfil.
-2. Arrastra tus CSV exportados de Trade Republic (o pulsa **"Cargar datos de prueba"** para explorar con datos ficticios).
+En macOS también puedes hacer doble clic en `Actualizar_Precios.command` y abrir `index.html` directamente en tu navegador (`file://`).
 
 ---
 
 ## Privacidad y archivos ignorados
 
-El archivo `.gitignore` excluye por defecto todos los archivos personales y de entorno (`*.csv`, `*backup*.json`, `tickers.json`, `precios.json`, `precios.js`, `.venv/`, etc.) para evitar subir información financiera privada por accidente.
+Los archivos `.gitignore` (en la raíz y en `macos/`) excluyen por defecto todos los archivos personales y artefactos compilados (`*.csv`, `*backup*.json`, `tickers.json`, `precios.json`, `precios.js`, `.venv/`, `.build/`, `build/`, `DerivedData/`, `*.app`, `*.dmg`, `*.zip`, `.DS_Store`).
 
 ---
 
 ## Licencia
 
-Este proyecto se distribuye bajo la licencia **GNU General Public License v3.0 (GPL v3)**. Consulta el texto completo de la licencia en [gnu.org/licenses/gpl-3.0](https://www.gnu.org/licenses/gpl-3.0.html).
+Este proyecto se distribuye bajo la licencia **GNU General Public License v3.0 (GPL v3)**. Consulta el texto completo en [LICENSE](LICENSE) o en [gnu.org/licenses/gpl-3.0](https://www.gnu.org/licenses/gpl-3.0.html).

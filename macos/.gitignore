@@ -1,0 +1,14 @@
+# Compilación SwiftPM / Xcode / paquetes macOS
+.build/
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.app
+*.app/
+*.dmg
+*.zip
+.DS_Store
+
+# Datos personales
+*.csv
+*backup*.json

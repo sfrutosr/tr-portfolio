@@ -1,0 +1,385 @@
+import Foundation
+
+/// Entrada ligera de transacción para cálculos puros del motor financiero (independiente de SwiftData).
+public struct TxSnapshot: Sendable {
+    public let fechaISO: String
+    public let fecha: Date
+    public let tipo: TipoTransaccion
+    public let claseActivo: String
+    public let simbolo: String
+    public let nombre: String
+    public let shares: Double
+    public let price: Double
+    public let amount: Double
+    public let fee: Double
+    public let tax: Double
+
+    public init(
+        fechaISO: String,
+        fecha: Date,
+        tipo: TipoTransaccion,
+        claseActivo: String = "OTHER",
+        simbolo: String,
+        nombre: String,
+        shares: Double,
+        price: Double,
+        amount: Double,
+        fee: Double,
+        tax: Double = 0
+    ) {
+        self.fechaISO = fechaISO
+        self.fecha = fecha
+        self.tipo = tipo
+        self.claseActivo = claseActivo
+        self.simbolo = simbolo.uppercased()
+        self.nombre = nombre
+        self.shares = abs(shares)
+        self.price = abs(price)
+        self.amount = abs(amount)
+        self.fee = abs(fee)
+        self.tax = abs(tax)
+    }
+
+    public init(from tx: Transaccion) {
+        self.init(
+            fechaISO: tx.fechaISO,
+            fecha: tx.fecha,
+            tipo: tx.tipo,
+            claseActivo: tx.claseActivo,
+            simbolo: tx.simbolo,
+            nombre: tx.nombre,
+            shares: tx.shares,
+            price: tx.price,
+            amount: tx.amount,
+            fee: tx.fee,
+            tax: tx.tax
+        )
+    }
+}
+
+/// Posición agregada calculada con criterio FIFO, splits y valoración actual en EUR.
+public struct PosicionAgregada: Identifiable, Sendable {
+    public var id: String { simbolo }
+    public let simbolo: String
+    public let nombre: String
+    public let tickerYahoo: String
+    public let claseActivo: String
+    public let participaciones: Double
+    public let precioMedioCompra: Double
+    public let capitalInvertido: Double
+    public let comisiones: Double
+    public let precioActual: Double?
+    public let fechaCierre: String?
+    public let divisaOriginal: String
+    public let tasaCambioAplicada: Double?
+    public let valorActual: Double?
+    public let rentabilidadEur: Double?
+    public let rentabilidadPct: Double?
+    public let pesoCarteraPct: Double
+    public let factorSplitCombinado: Double
+    public let costeAjustadoManual: Bool
+    public let costeOriginalSinAjuste: Double
+    public let tieneTransferenciaSinImporte: Bool
+
+    public var conversionDivisaEtiqueta: String? {
+        let orig = divisaOriginal.uppercased()
+        guard !orig.isEmpty, orig != "EUR" else { return nil }
+        return "\(orig)→EUR"
+    }
+}
+
+/// Resumen agregado de cartera para la vista principal.
+public struct ResumenCartera: Sendable {
+    public let posiciones: [PosicionAgregada]
+    public let capitalInvertidoTotal: Double
+    public let valorActualTotal: Double?
+    public let rentabilidadNoRealizadaEur: Double?
+    public let rentabilidadNoRealizadaPct: Double?
+    public let comisionesTotales: Double
+    public let dividendosTotales: Double
+    public let interesesTotales: Double
+    public let activosConPrecio: Int
+    public let totalOperaciones: Int
+    public let numeroCompras: Int
+    public let xirr: XIRRResult
+}
+
+/// Motor financiero base: aplicación de splits (sin mutar datos originales), FIFO y valoración.
+public enum PortfolioEngine {
+    private static let eps = 1e-8
+
+    /// Calcula el factor multiplicador combinado de todos los splits posteriores a la operación.
+    public static func splitFactorAplicable(
+        fechaOperacionISO: String,
+        tipo: TipoTransaccion,
+        splits: [SplitEvento]
+    ) -> Double {
+        guard tipo.afectaParticipaciones, !splits.isEmpty else { return 1.0 }
+        var factor = 1.0
+        for split in splits {
+            if split.factor.isFinite && split.factor > 0 && split.factor != 1 && fechaOperacionISO < split.fecha {
+                factor *= split.factor
+            }
+        }
+        return factor
+    }
+
+    /// Información de mercado resumida para valorar un símbolo en `PortfolioEngine`.
+    public struct MapeoValoracion: Sendable {
+        public let ticker: String
+        public let precio: Double?
+        public let fechaCierre: String?
+        public let divisaOriginal: String
+        public let tasaCambioAplicada: Double?
+        public let splits: [SplitEvento]
+
+        public init(
+            ticker: String,
+            precio: Double?,
+            fechaCierre: String?,
+            divisaOriginal: String = "EUR",
+            tasaCambioAplicada: Double? = nil,
+            splits: [SplitEvento] = []
+        ) {
+            self.ticker = ticker
+            self.precio = precio
+            self.fechaCierre = fechaCierre
+            self.divisaOriginal = divisaOriginal
+            self.tasaCambioAplicada = tasaCambioAplicada
+            self.splits = splits
+        }
+    }
+
+    /// Calcula las posiciones agregadas abiertas y KPIs principales de un perfil.
+    public static func calcularResumen(
+        transacciones: [TxSnapshot],
+        mapeosPorSimbolo: [String: MapeoValoracion],
+        ajustesPorSimbolo: [String: (modo: ModoAjusteCoste, importeEur: Double)] = [:],
+        incluirPerksComoInvertido: Bool = false
+    ) -> ResumenCartera {
+        struct Lote {
+            var shares: Double
+            var cost: Double
+        }
+        struct Acum {
+            var nombre: String
+            var claseActivo: String
+            var lotes: [Lote] = []
+            var comisiones: Double = 0
+            var splitFactorMax: Double = 1.0
+            var costeAjustado: Bool = false
+            var tieneTransferenciaSinImporte: Bool = false
+            var shares: Double { lotes.reduce(0) { $0 + $1.shares } }
+            var costBasis: Double { lotes.reduce(0) { $0 + $1.cost } }
+        }
+
+        let sorted = transacciones.sorted { lhs, rhs in
+            if lhs.fechaISO != rhs.fechaISO { return lhs.fechaISO < rhs.fechaISO }
+            if lhs.tipo.esEntradaParticipaciones != rhs.tipo.esEntradaParticipaciones {
+                return lhs.tipo.esEntradaParticipaciones
+            }
+            return lhs.fecha < rhs.fecha
+        }
+
+        // Precalcular total de participaciones en transferencias con amount == 0
+        var emptyTransferShares: [String: Double] = [:]
+        for tx in sorted where (tx.tipo == .buy || tx.tipo == .transferIn) && tx.amount == 0 && tx.shares > eps {
+            let splits = mapeosPorSimbolo[tx.simbolo]?.splits ?? []
+            let f = splitFactorAplicable(fechaOperacionISO: tx.fechaISO, tipo: tx.tipo, splits: splits)
+            emptyTransferShares[tx.simbolo, default: 0] += tx.shares * f
+        }
+
+        var map: [String: Acum] = [:]
+        var comisionesTotales = 0.0
+        var dividendosTotales = 0.0
+        var interesesTotales = 0.0
+        var numeroCompras = 0
+
+        for tx in sorted {
+            comisionesTotales += tx.fee
+            switch tx.tipo {
+            case .dividend:
+                dividendosTotales += tx.amount
+                continue
+            case .interestPayment:
+                interesesTotales += tx.amount
+                continue
+            default:
+                break
+            }
+
+            let sym = tx.simbolo
+            var acc = map[sym] ?? Acum(nombre: tx.nombre, claseActivo: tx.claseActivo)
+            if acc.nombre.isEmpty || acc.nombre == sym { acc.nombre = tx.nombre }
+            acc.comisiones += tx.fee
+
+            let splits = mapeosPorSimbolo[sym]?.splits ?? []
+            let factor = splitFactorAplicable(fechaOperacionISO: tx.fechaISO, tipo: tx.tipo, splits: splits)
+            if factor != 1 { acc.splitFactorMax = max(acc.splitFactorMax, factor) }
+
+            let adjustedShares = tx.shares * factor
+
+            if tx.tipo == .buy || tx.tipo == .transferIn {
+                numeroCompras += 1
+                let unitPrice = tx.price > 0
+                    ? tx.price / factor
+                    : (adjustedShares > eps ? tx.amount / adjustedShares : 0)
+                let isEmptyTransfer = tx.amount == 0 && adjustedShares > eps
+                if isEmptyTransfer {
+                    acc.tieneTransferenciaSinImporte = true
+                }
+                let adj = ajustesPorSimbolo[sym]
+
+                let effectiveCost: Double
+                if isEmptyTransfer, let adj, adj.modo == .soloTransferencia {
+                    let totalTr = emptyTransferShares[sym] ?? adjustedShares
+                    let ratio = totalTr > eps ? adjustedShares / totalTr : 1
+                    effectiveCost = adj.importeEur * ratio
+                    acc.costeAjustado = true
+                } else if isEmptyTransfer && unitPrice > 0 {
+                    effectiveCost = adjustedShares * unitPrice
+                } else {
+                    effectiveCost = tx.amount
+                }
+
+                if adjustedShares > eps {
+                    acc.lotes.append(Lote(shares: adjustedShares, cost: max(0, effectiveCost)))
+                }
+            } else if tx.tipo == .benefitsSaveback || tx.tipo == .stockperk {
+                if adjustedShares > eps {
+                    let perkCost = incluirPerksComoInvertido
+                        ? (tx.amount > 0 ? tx.amount : adjustedShares * (tx.price / factor))
+                        : 0
+                    acc.lotes.append(Lote(shares: adjustedShares, cost: max(0, perkCost)))
+                }
+            } else if tx.tipo == .sell || tx.tipo == .transferOut {
+                var remaining = min(adjustedShares, acc.shares)
+                while remaining > eps && !acc.lotes.isEmpty {
+                    if acc.lotes[0].shares <= remaining + eps {
+                        remaining = max(0, remaining - acc.lotes[0].shares)
+                        acc.lotes.removeFirst()
+                    } else {
+                        let ratio = remaining / acc.lotes[0].shares
+                        acc.lotes[0].shares -= remaining
+                        acc.lotes[0].cost -= acc.lotes[0].cost * ratio
+                        remaining = 0
+                    }
+                }
+            }
+
+            map[sym] = acc
+        }
+
+        // Construir posiciones abiertas
+        var prelim: [(sym: String, acc: Acum, invested: Double, price: Double?, mv: Double?, ticker: String, fechaCierre: String?, divisaOriginal: String, tasaCambio: Double?)] = []
+        var totalValorActual = 0.0
+        var totalInvertidoConPrecio = 0.0
+        var totalInvertidoGlobal = 0.0
+        var activosConPrecio = 0
+
+        for (sym, rawAcc) in map {
+            var acc = rawAcc
+            let sh = acc.shares
+            guard sh > eps else { continue }
+
+            var invested = acc.costBasis
+            if let adj = ajustesPorSimbolo[sym], adj.modo == .capitalTotal {
+                invested = adj.importeEur
+                acc.costeAjustado = true
+            }
+            totalInvertidoGlobal += invested
+
+            let info = mapeosPorSimbolo[sym]
+            let price = info?.precio
+            let mv: Double?
+            if let p = price, p.isFinite, p > 0 {
+                let val = (sh * p * 100).rounded() / 100
+                mv = val
+                totalValorActual += val
+                totalInvertidoConPrecio += invested
+                activosConPrecio += 1
+            } else {
+                mv = nil
+            }
+
+            prelim.append((
+                sym,
+                acc,
+                invested,
+                price,
+                mv,
+                info?.ticker ?? "",
+                info?.fechaCierre,
+                info?.divisaOriginal ?? "EUR",
+                info?.tasaCambioAplicada
+            ))
+        }
+
+        let pesoBase = totalValorActual > eps ? totalValorActual : totalInvertidoGlobal
+
+        let posiciones: [PosicionAgregada] = prelim.map { item in
+            let sh = item.acc.shares
+            let avg = sh > eps ? item.invested / sh : 0
+            let pnlEur: Double? = item.mv.map { $0 - item.invested }
+            let pnlPct: Double? = (pnlEur != nil && item.invested > eps)
+                ? (pnlEur! / item.invested) * 100
+                : nil
+            let baseVal = item.mv ?? item.invested
+            let peso = pesoBase > eps ? (baseVal / pesoBase) * 100 : 0
+
+            return PosicionAgregada(
+                simbolo: item.sym,
+                nombre: item.acc.nombre,
+                tickerYahoo: item.ticker,
+                claseActivo: item.acc.claseActivo,
+                participaciones: sh,
+                precioMedioCompra: avg,
+                capitalInvertido: item.invested,
+                comisiones: item.acc.comisiones,
+                precioActual: item.price,
+                fechaCierre: item.fechaCierre,
+                divisaOriginal: item.divisaOriginal,
+                tasaCambioAplicada: item.tasaCambio,
+                valorActual: item.mv,
+                rentabilidadEur: pnlEur,
+                rentabilidadPct: pnlPct,
+                pesoCarteraPct: peso,
+                factorSplitCombinado: item.acc.splitFactorMax,
+                costeAjustadoManual: item.acc.costeAjustado,
+                costeOriginalSinAjuste: item.acc.costBasis,
+                tieneTransferenciaSinImporte: item.acc.tieneTransferenciaSinImporte
+            )
+        }
+        .sorted { ($0.valorActual ?? $0.capitalInvertido) > ($1.valorActual ?? $1.capitalInvertido) }
+
+        let valorTotalFinal: Double? = activosConPrecio > 0 ? totalValorActual : nil
+        let pnlTotalEur: Double? = activosConPrecio > 0 ? (totalValorActual - totalInvertidoConPrecio) : nil
+        let pnlTotalPct: Double? = (pnlTotalEur != nil && totalInvertidoConPrecio > eps)
+            ? (pnlTotalEur! / totalInvertidoConPrecio) * 100
+            : nil
+
+        let xirr = XIRRCalculator.computePortfolioXIRR(
+            transacciones: sorted,
+            posiciones: posiciones,
+            valorActualTotal: valorTotalFinal,
+            mapeosPorSimbolo: mapeosPorSimbolo,
+            ajustesPorSimbolo: ajustesPorSimbolo,
+            incluirPerksComoInvertido: incluirPerksComoInvertido
+        )
+
+        return ResumenCartera(
+            posiciones: posiciones,
+            capitalInvertidoTotal: totalInvertidoGlobal,
+            valorActualTotal: valorTotalFinal,
+            rentabilidadNoRealizadaEur: pnlTotalEur,
+            rentabilidadNoRealizadaPct: pnlTotalPct,
+            comisionesTotales: comisionesTotales,
+            dividendosTotales: dividendosTotales,
+            interesesTotales: interesesTotales,
+            activosConPrecio: activosConPrecio,
+            totalOperaciones: transacciones.count,
+            numeroCompras: numeroCompras,
+            xirr: xirr
+        )
+    }
+}

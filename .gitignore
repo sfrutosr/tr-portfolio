@@ -13,8 +13,12 @@ __pycache__/
 # macOS
 .DS_Store
 
-# Xcode / Swift / App nativa macOS
+# Xcode / Swift / App nativa macOS y paquetes de distribución
 build/
-*.xcodeproj/xcuserdata/
 .build/
 DerivedData/
+*.xcodeproj/xcuserdata/
+*.app
+*.app/
+*.dmg
+*.zip

@@ -1,0 +1,499 @@
+import Foundation
+import Observation
+import TRPortfolioCore
+
+/// Coordinador principal de estado (`@Observable`) con persistencia local atómica en JSON
+/// (`Application Support/TRPortfolio/portfolio-store.json`), importación CSV, resolución automática
+/// de tickers en segundo plano y actualización de cotizaciones en EUR vía Yahoo Finance.
+@Observable
+@MainActor
+final class PortfolioCoordinator {
+    var database: PortfolioDatabase
+    var selectedProfileID: UUID?
+    var incluirPerksComoInvertido: Bool = false
+    var heroRange: HeroChartRange = .oneMonth
+    var heroChartMode: HeroChartMode = .rendimiento
+    var isWorking: Bool = false
+    var statusMessage: String?
+    var errorMessage: String?
+    var ultimaActualizacionPrecios: Date?
+
+    // Triggers compartidos entre la barra de menús Archivo y MainWindowView
+    var showImportCSVSheet: Bool = false
+    var showExportBackupSheet: Bool = false
+    var showRestoreBackupSheet: Bool = false
+
+    private let repository: LocalPortfolioRepository
+    private let yahooService = YahooFinanceService()
+
+    init(repository: LocalPortfolioRepository = LocalPortfolioRepository()) {
+        self.repository = repository
+        let loaded = repository.load()
+        self.database = loaded
+        self.selectedProfileID = loaded.perfiles.first?.id
+        self.ultimaActualizacionPrecios = loaded.mapeos.compactMap(\.ultimaActualizacion).max()
+    }
+
+    var perfiles: [Perfil] {
+        database.perfiles.sorted { $0.fechaCreacion < $1.fechaCreacion }
+    }
+
+    var mapeos: [ActivoMapeo] {
+        database.mapeos
+    }
+
+    var activeProfile: Perfil? {
+        if let id = selectedProfileID, let found = database.perfiles.first(where: { $0.id == id }) {
+            return found
+        }
+        return perfiles.first
+    }
+
+    private func persist() {
+        do {
+            try repository.save(database)
+        } catch {
+            errorMessage = "No se pudo guardar en disco: \(error.localizedDescription)"
+        }
+    }
+
+    func crearPerfil(nombre: String, colorHex: String = "#00B464") -> Perfil? {
+        let clean = nombre.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        let perfil = Perfil(nombre: clean, colorHex: colorHex)
+        database.perfiles.append(perfil)
+        selectedProfileID = perfil.id
+        persist()
+        return perfil
+    }
+
+    /// Importa uno o varios archivos CSV al perfil activo y resuelve automáticamente en segundo plano
+    /// cualquier ISIN o símbolo cripto que todavía no tenga un `ActivoMapeo` guardado.
+    func importarCSVs(urls: [URL], perfil: Perfil) async {
+        guard !urls.isEmpty else { return }
+        errorMessage = nil
+        isWorking = true
+        statusMessage = "Importando archivos CSV..."
+
+        var totalInsertadas = 0
+        var totalDuplicadas = 0
+        var pendientesMap: [String: String] = [:]
+
+        for url in urls {
+            let needsStop = url.startAccessingSecurityScopedResource()
+            defer {
+                if needsStop { url.stopAccessingSecurityScopedResource() }
+            }
+
+            do {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                let summary = try CSVImporter.importIntoDatabase(
+                    csvText: text,
+                    perfilID: perfil.id,
+                    database: &database
+                )
+                totalInsertadas += summary.insertadas
+                totalDuplicadas += summary.duplicadas
+                for sym in summary.simbolosSinMapeo {
+                    pendientesMap[sym] = summary.nombresPorSimbolo[sym] ?? sym
+                }
+            } catch {
+                errorMessage = "Error al importar \(url.lastPathComponent): \(error.localizedDescription)"
+            }
+        }
+
+        persist()
+
+        let simbolosPendientes = pendientesMap.keys.sorted()
+        if !simbolosPendientes.isEmpty {
+            await resolverYGuardarActivos(simbolos: simbolosPendientes, nombres: pendientesMap)
+        }
+
+        if errorMessage == nil {
+            statusMessage = "Importación lista: +\(totalInsertadas) operaciones (\(totalDuplicadas) duplicadas)"
+        }
+        isWorking = false
+    }
+
+    /// Resuelve automáticamente los ISINs/símbolos sin caché en `ActivoMapeo` y descarga su precio en EUR.
+    func resolverYGuardarActivos(simbolos: [String], nombres: [String: String]) async {
+        let total = simbolos.count
+        guard total > 0 else { return }
+
+        for (idx, sym) in simbolos.enumerated() {
+            statusMessage = "Resolviendo \(idx + 1)/\(total) activos (\(sym))..."
+            do {
+                let resolved = try await yahooService.resolveTicker(for: sym, fallbackName: nombres[sym])
+                let snapshot = try? await yahooService.fetchMarketData(for: resolved.tickerYahoo)
+
+                let existing = database.mapeos.first { $0.simbolo == sym }
+                let manualSplits = existing?.splits.filter { $0.origen == "manual" } ?? []
+                let combinedSplits = manualSplits + (snapshot?.splits ?? [])
+
+                let mapeo = ActivoMapeo(
+                    simbolo: sym,
+                    tickerYahoo: resolved.tickerYahoo,
+                    bolsa: resolved.bolsa,
+                    divisa: "EUR",
+                    divisaOriginal: snapshot?.divisaOriginal ?? resolved.divisa,
+                    tasaCambioAplicada: snapshot?.tasaCambioAplicada,
+                    nombre: resolved.nombre,
+                    ultimoPrecio: snapshot?.ultimoPrecio ?? existing?.ultimoPrecio,
+                    precioManual: existing?.precioManual,
+                    fechaCierre: snapshot?.fechaCierre ?? existing?.fechaCierre,
+                    fechaIntradia: snapshot?.fechaIntradia ?? existing?.fechaIntradia,
+                    ultimaActualizacion: snapshot != nil ? Date() : existing?.ultimaActualizacion,
+                    historicoDiario: snapshot?.historicoDiario ?? existing?.historicoDiario ?? [:],
+                    historicoIntradia: (snapshot?.historicoIntradia.isEmpty == false)
+                        ? (snapshot?.historicoIntradia ?? [:])
+                        : (existing?.historicoIntradia ?? [:]),
+                    splits: combinedSplits
+                )
+                upsertMapeo(mapeo)
+                persist()
+                if snapshot != nil {
+                    ultimaActualizacionPrecios = Date()
+                }
+            } catch {
+                continue
+            }
+        }
+    }
+
+    /// Actualiza cotizaciones (con conversión automática a EUR), históricos diarios/intradía y splits
+    /// de todos los activos mapeados. Si un ticker aún no cotiza en EUR, intenta primero verificar
+    /// si existe una cotización europea `.DE`/`.F`/`EUR` antes de aplicar conversión FX.
+    func actualizarPrecios(perfil: Perfil?, forzarReResolucion: Bool = false) async {
+        guard !isWorking else { return }
+        errorMessage = nil
+        isWorking = true
+        await yahooService.clearFXCache()
+
+        // 1. Recolectar cualquier activo del perfil activo que todavía no tenga mapeo
+        if let perfil {
+            let existingSyms = Set(database.mapeos.map { $0.simbolo.uppercased() })
+            var missingNames: [String: String] = [:]
+            for tx in database.transacciones where tx.perfilID == perfil.id && !tx.simbolo.isEmpty && tx.tipo != .interestPayment {
+                let s = tx.simbolo.uppercased()
+                if !existingSyms.contains(s) && missingNames[s] == nil {
+                    missingNames[s] = tx.nombre
+                }
+            }
+            if !missingNames.isEmpty {
+                await resolverYGuardarActivos(
+                    simbolos: missingNames.keys.sorted(),
+                    nombres: missingNames
+                )
+            }
+        }
+
+        guard !database.mapeos.isEmpty else {
+            statusMessage = "No hay activos todavía para actualizar precios."
+            isWorking = false
+            return
+        }
+
+        var actualizados = 0
+        var convertidosFX = 0
+        let total = database.mapeos.count
+
+        for idx in database.mapeos.indices {
+            let sym = database.mapeos[idx].simbolo
+            var ticker = database.mapeos[idx].tickerYahoo
+
+            // Re-resolver si el usuario lo solicitó explícitamente o si el ticker actual no es .DE/.F/EUR
+            let needsReResolve = forzarReResolucion
+                || ticker.isEmpty
+                || (YahooFinanceService.isISIN(sym)
+                    && !ticker.uppercased().hasSuffix(".DE")
+                    && !ticker.uppercased().hasSuffix(".F")
+                    && database.mapeos[idx].divisaOriginal != "EUR")
+
+            if needsReResolve {
+                statusMessage = "Verificando ticker \(idx + 1)/\(total) (\(sym))..."
+                if let resolved = try? await yahooService.resolveTicker(
+                    for: sym,
+                    fallbackName: database.mapeos[idx].nombre.isEmpty ? nil : database.mapeos[idx].nombre
+                ) {
+                    ticker = resolved.tickerYahoo
+                    database.mapeos[idx].tickerYahoo = resolved.tickerYahoo
+                    database.mapeos[idx].bolsa = resolved.bolsa
+                    if !resolved.nombre.isEmpty {
+                        database.mapeos[idx].nombre = resolved.nombre
+                    }
+                }
+            }
+
+            guard !ticker.isEmpty else { continue }
+            statusMessage = "Actualizando precios \(idx + 1)/\(total) (\(ticker))..."
+
+            do {
+                let snap = try await yahooService.fetchMarketData(for: ticker)
+                database.mapeos[idx].ultimoPrecio = snap.ultimoPrecio
+                database.mapeos[idx].divisa = "EUR"
+                database.mapeos[idx].divisaOriginal = snap.divisaOriginal
+                database.mapeos[idx].tasaCambioAplicada = snap.tasaCambioAplicada
+                database.mapeos[idx].fechaCierre = snap.fechaCierre
+                database.mapeos[idx].historicoDiario = snap.historicoDiario
+                if !snap.historicoIntradia.isEmpty {
+                    database.mapeos[idx].historicoIntradia = snap.historicoIntradia
+                    database.mapeos[idx].fechaIntradia = snap.fechaIntradia
+                }
+                if !snap.splits.isEmpty {
+                    let manuales = database.mapeos[idx].splits.filter { $0.origen == "manual" }
+                    database.mapeos[idx].splits = manuales + snap.splits
+                }
+                database.mapeos[idx].ultimaActualizacion = Date()
+                actualizados += 1
+                if snap.divisaOriginal != "EUR" {
+                    convertidosFX += 1
+                }
+            } catch {
+                // Conservar siempre el último precio válido previo si Yahoo falla
+                continue
+            }
+        }
+
+        persist()
+        ultimaActualizacionPrecios = Date()
+        let fxNote = convertidosFX > 0 ? " · \(convertidosFX) con conversión FX a EUR" : ""
+        statusMessage = "Precios actualizados (\(actualizados)/\(total) activos\(fxNote))"
+        isWorking = false
+    }
+
+    private func upsertMapeo(_ mapeo: ActivoMapeo) {
+        if let idx = database.mapeos.firstIndex(where: { $0.simbolo == mapeo.simbolo }) {
+            database.mapeos[idx] = mapeo
+        } else {
+            database.mapeos.append(mapeo)
+        }
+    }
+
+    /// Devuelve el ajuste manual de coste activo para un perfil y símbolo, si existe.
+    func ajusteCoste(perfil: Perfil, simbolo: String) -> AjusteCosteManual? {
+        let sym = simbolo.uppercased()
+        return database.ajustesCoste.first { $0.perfilID == perfil.id && $0.simbolo == sym }
+    }
+
+    /// Guarda o actualiza un ajuste manual de coste de adquisición para un activo del perfil.
+    func guardarAjusteCoste(
+        perfil: Perfil,
+        simbolo: String,
+        modo: ModoAjusteCoste,
+        importeEur: Double,
+        nota: String
+    ) {
+        let sym = simbolo.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !sym.isEmpty, importeEur.isFinite, importeEur >= 0 else { return }
+        let ajuste = AjusteCosteManual(
+            perfilID: perfil.id,
+            simbolo: sym,
+            modo: modo,
+            importeEur: importeEur,
+            nota: nota.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        if let idx = database.ajustesCoste.firstIndex(where: { $0.perfilID == perfil.id && $0.simbolo == sym }) {
+            database.ajustesCoste[idx] = ajuste
+        } else {
+            database.ajustesCoste.append(ajuste)
+        }
+        persist()
+        statusMessage = "Coste manual guardado para \(sym) (\(TRFormatters.formatEUR(importeEur)))"
+    }
+
+    /// Elimina un ajuste manual de coste existente.
+    func eliminarAjusteCoste(perfil: Perfil, simbolo: String) {
+        let sym = simbolo.uppercased()
+        database.ajustesCoste.removeAll { $0.perfilID == perfil.id && $0.simbolo == sym }
+        persist()
+        statusMessage = "Ajuste manual eliminado para \(sym)"
+    }
+
+    // MARK: - Objetivos de Rebalanceo
+
+    func objetivosPorSimbolo(perfil: Perfil) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for obj in database.objetivosRebalanceo where obj.perfilID == perfil.id {
+            out[obj.simbolo.uppercased()] = obj.porcentajeObjetivo
+        }
+        return out
+    }
+
+    func guardarObjetivoRebalanceo(perfil: Perfil, simbolo: String, porcentaje: Double) {
+        let sym = simbolo.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !sym.isEmpty, porcentaje.isFinite else { return }
+        let clamped = min(100, max(0, (porcentaje * 100).rounded() / 100))
+        database.objetivosRebalanceo.removeAll { $0.perfilID == perfil.id && $0.simbolo == sym }
+        if clamped > 0 {
+            database.objetivosRebalanceo.append(
+                ObjetivoRebalanceo(perfilID: perfil.id, simbolo: sym, porcentajeObjetivo: clamped)
+            )
+        }
+        persist()
+    }
+
+    func igualarObjetivosAlActual(perfil: Perfil, resumen: ResumenCartera) {
+        database.objetivosRebalanceo.removeAll { $0.perfilID == perfil.id }
+        let total = resumen.posiciones.reduce(0.0) { $0 + max(0, $1.valorActual ?? $1.capitalInvertido) }
+        guard total > 0 else { persist(); return }
+        var sumSoFar = 0.0
+        for (idx, pos) in resumen.posiciones.enumerated() {
+            let val = max(0, pos.valorActual ?? pos.capitalInvertido)
+            let pct: Double
+            if idx == resumen.posiciones.count - 1 {
+                pct = max(0, ((100.0 - sumSoFar) * 100).rounded() / 100)
+            } else {
+                pct = ((val / total) * 100.0 * 100).rounded() / 100
+                sumSoFar += pct
+            }
+            if pct > 0 {
+                database.objetivosRebalanceo.append(
+                    ObjetivoRebalanceo(perfilID: perfil.id, simbolo: pos.simbolo, porcentajeObjetivo: pct)
+                )
+            }
+        }
+        persist()
+        statusMessage = "Objetivos igualados al peso actual de la cartera."
+    }
+
+    func limpiarObjetivosRebalanceo(perfil: Perfil) {
+        database.objetivosRebalanceo.removeAll { $0.perfilID == perfil.id }
+        persist()
+        statusMessage = "Objetivos de rebalanceo limpiados."
+    }
+
+    // MARK: - Cálculos Fase 3 (Fiscalidad, Rebalanceo, Simulador, Dividendos)
+
+    func calcularReporteFiscal(perfil: Perfil, year: Int?) -> FiscalYearReport {
+        let txs = database.transacciones
+            .filter { $0.perfilID == perfil.id }
+            .map(TxSnapshot.init(from:))
+
+        var mapeoDict: [String: PortfolioEngine.MapeoValoracion] = [:]
+        for m in database.mapeos {
+            mapeoDict[m.simbolo.uppercased()] = PortfolioEngine.MapeoValoracion(
+                ticker: m.tickerYahoo,
+                precio: m.precioEfectivo,
+                fechaCierre: m.fechaCierre,
+                divisaOriginal: m.divisaOriginal,
+                tasaCambioAplicada: m.tasaCambioAplicada,
+                splits: m.splits
+            )
+        }
+
+        var ajusteDict: [String: (modo: ModoAjusteCoste, importeEur: Double)] = [:]
+        for a in database.ajustesCoste where a.perfilID == perfil.id {
+            ajusteDict[a.simbolo.uppercased()] = (a.modo, a.importeEur)
+        }
+
+        return FiscalReportEngine.computeReport(
+            transacciones: txs,
+            selectedYear: year,
+            mapeosPorSimbolo: mapeoDict,
+            ajustesPorSimbolo: ajusteDict,
+            incluirPerksComoInvertido: incluirPerksComoInvertido
+        )
+    }
+
+    func calcularPlanRebalanceo(perfil: Perfil, resumen: ResumenCartera, nuevaAportacion: Double) -> RebalancePlan {
+        RebalanceEngine.computePlan(
+            posiciones: resumen.posiciones,
+            objetivosPorSimbolo: objetivosPorSimbolo(perfil: perfil),
+            nuevaAportacionEur: nuevaAportacion
+        )
+    }
+
+    func calcularBaselineSimulador(perfil: Perfil, resumen: ResumenCartera) -> SimulatorBaseline {
+        let txs = database.transacciones
+            .filter { $0.perfilID == perfil.id }
+            .map(TxSnapshot.init(from:))
+        return SimulatorEngine.computeBaseline(transacciones: txs, resumen: resumen)
+    }
+
+    func calcularIngresosPasivos(perfil: Perfil) -> PassiveIncomeReport {
+        let txs = database.transacciones
+            .filter { $0.perfilID == perfil.id }
+            .map(TxSnapshot.init(from:))
+        return PassiveIncomeEngine.computeReport(transacciones: txs)
+    }
+
+    // MARK: - Backup / Restauración (.json)
+
+    func crearDocumentoBackup() throws -> PortfolioBackupDocument {
+        try PortfolioBackupDocument(database: database)
+    }
+
+    func restaurarBackup(desde url: URL) {
+        let needsStop = url.startAccessingSecurityScopedResource()
+        defer {
+            if needsStop { url.stopAccessingSecurityScopedResource() }
+        }
+        do {
+            let data = try Data(contentsOf: url)
+            let restored = try PortfolioBackupDocument.decodeDatabase(from: data)
+            self.database = restored
+            self.selectedProfileID = restored.perfiles.first?.id
+            self.ultimaActualizacionPrecios = restored.mapeos.compactMap(\.ultimaActualizacion).max()
+            persist()
+            errorMessage = nil
+            statusMessage = "Backup restaurado: \(restored.perfiles.count) perfiles, \(restored.transacciones.count) operaciones y \(restored.mapeos.count) tickers."
+        } catch {
+            errorMessage = "No se pudo restaurar el backup JSON: \(error.localizedDescription)"
+        }
+    }
+
+    /// Calcula la serie temporal de evolución (1D, 1S, 1M, YTD, 1A, Todo) para el perfil activo.
+    func calcularSerieTemporal(perfil: Perfil, range: HeroChartRange? = nil) -> PortfolioEvolutionSeries {
+        let txs = database.transacciones
+            .filter { $0.perfilID == perfil.id }
+            .map(TxSnapshot.init(from:))
+
+        var ajusteDict: [String: (modo: ModoAjusteCoste, importeEur: Double)] = [:]
+        for a in database.ajustesCoste where a.perfilID == perfil.id {
+            ajusteDict[a.simbolo.uppercased()] = (a.modo, a.importeEur)
+        }
+
+        return PortfolioTimeSeriesEngine.computeSeries(
+            transacciones: txs,
+            range: range ?? heroRange,
+            mapeos: database.mapeos,
+            ajustesPorSimbolo: ajusteDict,
+            incluirPerksComoInvertido: incluirPerksComoInvertido
+        )
+    }
+
+    /// Calcula el resumen de cartera para el perfil activo.
+    func calcularResumen(
+        perfil: Perfil,
+        incluirPerksComoInvertido overridePerks: Bool? = nil
+    ) -> ResumenCartera {
+        let usePerks = overridePerks ?? incluirPerksComoInvertido
+        let txs = database.transacciones
+            .filter { $0.perfilID == perfil.id }
+            .map(TxSnapshot.init(from:))
+
+        var mapeoDict: [String: PortfolioEngine.MapeoValoracion] = [:]
+        for m in database.mapeos {
+            mapeoDict[m.simbolo.uppercased()] = PortfolioEngine.MapeoValoracion(
+                ticker: m.tickerYahoo,
+                precio: m.precioEfectivo,
+                fechaCierre: m.fechaCierre,
+                divisaOriginal: m.divisaOriginal,
+                tasaCambioAplicada: m.tasaCambioAplicada,
+                splits: m.splits
+            )
+        }
+
+        var ajusteDict: [String: (modo: ModoAjusteCoste, importeEur: Double)] = [:]
+        for a in database.ajustesCoste where a.perfilID == perfil.id {
+            ajusteDict[a.simbolo.uppercased()] = (a.modo, a.importeEur)
+        }
+
+        return PortfolioEngine.calcularResumen(
+            transacciones: txs,
+            mapeosPorSimbolo: mapeoDict,
+            ajustesPorSimbolo: ajusteDict,
+            incluirPerksComoInvertido: usePerks
+        )
+    }
+}

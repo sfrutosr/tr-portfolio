@@ -3,11 +3,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-APP_NAME="Portfolio TR"
+APP_NAME="TR Portfolio"
 EXECUTABLE_NAME="TRPortfolioApp"
 BUNDLE_ID="es.sergiofrutos.tr-portfolio"
-VERSION="1.0.0"
-BUILD_NUMBER="1"
+VERSION="1.1.0"
+BUILD_NUMBER="2"
 
 BUILD_DIR="build"
 APP_BUNDLE="${BUILD_DIR}/${APP_NAME}.app"
@@ -74,7 +74,7 @@ if command -v codesign >/dev/null 2>&1; then
   codesign --force --deep --sign - "${APP_BUNDLE}"
 fi
 
-ZIP_PATH="${BUILD_DIR}/Portfolio-TR-v${VERSION}-macOS.zip"
+ZIP_PATH="${BUILD_DIR}/TR-Portfolio-v${VERSION}-macOS.zip"
 rm -f "${ZIP_PATH}"
 if command -v ditto >/dev/null 2>&1; then
   echo "==> Creando archivo ZIP para GitHub Releases..."

@@ -15,6 +15,7 @@ struct RebalanceoView: View {
         max(0, CSVImporter.parseNumber(aportacionTexto))
     }
 
+    private var privacy: Bool { coordinator.privacyMode }
     private var positiveColor: Color { TRTheme.positive(colorScheme) }
 
     var body: some View {
@@ -100,7 +101,7 @@ struct RebalanceoView: View {
                             Text("Reparto sin ventas (solo nuevas compras)")
                                 .font(.headline)
                             Spacer()
-                            Text("Cartera actual: \(TRFormatters.formatEUR(plan.totalValorActual)) · Tras aportar: \(TRFormatters.formatEUR(plan.totalValorActual + plan.nuevaAportacionEur))")
+                            Text("Cartera actual: \(TRFormatters.formatEUR(plan.totalValorActual, privacy: privacy)) · Tras aportar: \(TRFormatters.formatEUR(plan.totalValorActual + plan.nuevaAportacionEur, privacy: privacy))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -138,7 +139,7 @@ struct RebalanceoView: View {
                                         Text(row.nombre)
                                             .font(.body.weight(.semibold))
                                             .lineLimit(1)
-                                        Text("\(row.simbolo) · \(TRFormatters.formatEUR(row.valorActual))")
+                                        Text("\(row.simbolo) · \(TRFormatters.formatEUR(row.valorActual, privacy: privacy))")
                                             .font(.caption.monospaced())
                                             .foregroundStyle(.secondary)
                                     }
@@ -167,7 +168,7 @@ struct RebalanceoView: View {
                                             .fontWeight(.semibold)
                                             .foregroundStyle(isUnder ? Color.orange : (isOver ? Color.secondary : positiveColor))
                                             .monospacedDigit()
-                                        Text(TRFormatters.formatSignedEUR(row.desviacionEur))
+                                        Text(TRFormatters.formatSignedEUR(row.desviacionEur, privacy: privacy))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
@@ -175,7 +176,7 @@ struct RebalanceoView: View {
                                     .frame(width: 126, alignment: .trailing)
 
                                     VStack(alignment: .trailing, spacing: 2) {
-                                        Text(TRFormatters.formatEUR(row.aportacionRecomendadaEur))
+                                        Text(TRFormatters.formatEUR(row.aportacionRecomendadaEur, privacy: privacy))
                                             .fontWeight(.bold)
                                             .foregroundStyle(row.aportacionRecomendadaEur > 0 ? positiveColor : .secondary)
                                             .monospacedDigit()

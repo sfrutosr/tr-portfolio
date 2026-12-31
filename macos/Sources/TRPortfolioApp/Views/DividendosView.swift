@@ -10,6 +10,8 @@ struct DividendosView: View {
 
     @ViewState private var filter: PassiveIncomeFilter = .todos
 
+    private var privacy: Bool { coordinator.privacyMode }
+
     private var yearColors: [Color] {
         colorScheme == .dark
             ? [
@@ -105,7 +107,7 @@ struct DividendosView: View {
                                     .foregroundStyle(Color.primary.opacity(0.06))
                                 AxisValueLabel {
                                     if let v = value.as(Double.self) {
-                                        Text(TRFormatters.formatEUR(v))
+                                        Text(TRFormatters.formatEUR(v, privacy: privacy))
                                             .font(.caption2)
                                             .monospacedDigit()
                                     }
@@ -132,10 +134,10 @@ struct DividendosView: View {
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }
-                                    Text(TRFormatters.formatEUR(yr.totalValue(for: filter)))
+                                    Text(TRFormatters.formatEUR(yr.totalValue(for: filter), privacy: privacy))
                                         .font(.title3.bold())
                                         .monospacedDigit()
-                                    Text("Media mensual: \(TRFormatters.formatEUR(yr.avgValue(for: filter)))/mes")
+                                    Text("Media mensual: \(TRFormatters.formatEUR(yr.avgValue(for: filter), privacy: privacy))/mes")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()

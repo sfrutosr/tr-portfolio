@@ -26,7 +26,7 @@ struct TRPortfolioApp: App {
     @ViewState private var coordinator = PortfolioCoordinator()
 
     var body: some Scene {
-        WindowGroup("Portfolio TR") {
+        WindowGroup("TR Portfolio") {
             MainWindowView()
                 .environment(coordinator)
                 .frame(minWidth: 1080, minHeight: 700)
@@ -65,6 +65,29 @@ struct TRPortfolioApp: App {
                 }
                 .keyboardShortcut("r", modifiers: [.command])
                 .disabled(coordinator.isWorking)
+            }
+
+            CommandMenu("Navegación") {
+                ForEach(SidebarSection.allCases) { section in
+                    Button(section.rawValue) {
+                        coordinator.selectedSection = section
+                    }
+                    .keyboardShortcut(section.shortcutKey, modifiers: [.command])
+                }
+
+                Divider()
+
+                Button("Buscar en Posiciones") {
+                    coordinator.enfocarBusquedaPosiciones()
+                }
+                .keyboardShortcut("f", modifiers: [.command])
+
+                Divider()
+
+                Button(coordinator.privacyMode ? "Desactivar Modo Privacidad" : "Activar Modo Privacidad") {
+                    coordinator.privacyMode.toggle()
+                }
+                .keyboardShortcut("p", modifiers: [.command])
             }
         }
     }

@@ -17,14 +17,18 @@ public enum TRFormatters {
         return nf
     }
 
-    public static func formatEUR(_ value: Double) -> String {
+    public static let maskedEUR = "••••\u{00A0}€"
+
+    public static func formatEUR(_ value: Double, privacy: Bool = false) -> String {
+        if privacy { return maskedEUR }
         let safe = value.isFinite ? value : 0
         let nf = makeBaseFormatter(minDecimals: 2, maxDecimals: 2)
         let num = nf.string(from: NSNumber(value: safe)) ?? "0,00"
         return "\(num)\u{00A0}€"
     }
 
-    public static func formatSignedEUR(_ value: Double) -> String {
+    public static func formatSignedEUR(_ value: Double, privacy: Bool = false) -> String {
+        if privacy { return maskedEUR }
         let safe = value.isFinite ? value : 0
         let prefix = safe > 0 ? "+" : ""
         return "\(prefix)\(formatEUR(safe))"

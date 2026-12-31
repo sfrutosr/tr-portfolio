@@ -16,6 +16,8 @@ struct SimuladorView: View {
     @ViewState private var years: Double = 15
     @ViewState private var hoveredYearIdx: Int?
 
+    private var privacy: Bool { coordinator.privacyMode }
+
     private var accentGreen: Color {
         TRTheme.positive(colorScheme)
     }
@@ -103,7 +105,7 @@ struct SimuladorView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         controlBlock(
                             title: "Capital inicial (€)",
-                            valueText: TRFormatters.formatEUR(initialCapital),
+                            valueText: TRFormatters.formatEUR(initialCapital, privacy: privacy),
                             subtitle: "Precargado con el patrimonio actual del perfil"
                         ) {
                             HStack(spacing: 8) {
@@ -117,8 +119,8 @@ struct SimuladorView: View {
 
                         controlBlock(
                             title: "Aportación mensual (€)",
-                            valueText: "\(TRFormatters.formatEUR(monthlyContribution))/mes",
-                            subtitle: "\(TRFormatters.formatEUR(monthlyContribution * 12))/año · \(base.contributionSourceLabel)"
+                            valueText: "\(TRFormatters.formatEUR(monthlyContribution, privacy: privacy))/mes",
+                            subtitle: "\(TRFormatters.formatEUR(monthlyContribution * 12, privacy: privacy))/año · \(base.contributionSourceLabel)"
                         ) {
                             HStack(spacing: 8) {
                                 Slider(value: $monthlyContribution, in: 0...monthlySliderMax, step: 25)
@@ -162,19 +164,19 @@ struct SimuladorView: View {
                         HStack(spacing: 12) {
                             simKPICard(
                                 title: "Valor final estimado",
-                                value: TRFormatters.formatEUR(proj.finalValue),
+                                value: TRFormatters.formatEUR(proj.finalValue, privacy: privacy),
                                 color: .primary,
                                 subtitle: "al cabo de \(proj.horizon) \(proj.horizon == 1 ? "año" : "años") (\(proj.points.last?.calendarYear ?? 0))"
                             )
                             simKPICard(
                                 title: "Total aportado",
-                                value: TRFormatters.formatEUR(proj.finalContributed),
+                                value: TRFormatters.formatEUR(proj.finalContributed, privacy: privacy),
                                 color: .primary,
-                                subtitle: "Inicial + \(TRFormatters.formatEUR(max(0, proj.finalContributed - initialCapital)))"
+                                subtitle: "Inicial + \(TRFormatters.formatEUR(max(0, proj.finalContributed - initialCapital), privacy: privacy))"
                             )
                             simKPICard(
                                 title: "Beneficio interés compuesto",
-                                value: TRFormatters.formatSignedEUR(proj.compoundGain),
+                                value: TRFormatters.formatSignedEUR(proj.compoundGain, privacy: privacy),
                                 color: proj.compoundGain >= 0 ? accentGreen : TRTheme.negative(colorScheme),
                                 subtitle: "\(TRFormatters.formatPercent(proj.compoundGainPct, signed: true)) sobre aportado"
                             )
@@ -280,14 +282,14 @@ struct SimuladorView: View {
                                     Text(hp.yearIndex == 0 ? "\(hp.calendarYear) (Hoy)" : "\(hp.calendarYear) · Año \(hp.yearIndex)")
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(.secondary)
-                                    Text("Proyectado: \(TRFormatters.formatEUR(hp.valorProyectado))")
+                                    Text("Proyectado: \(TRFormatters.formatEUR(hp.valorProyectado, privacy: privacy))")
                                         .font(.caption.bold())
                                         .monospacedDigit()
-                                    Text("Aportado: \(TRFormatters.formatEUR(hp.capitalAportado))")
+                                    Text("Aportado: \(TRFormatters.formatEUR(hp.capitalAportado, privacy: privacy))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
-                                    Text("Interés compuesto: \(TRFormatters.formatSignedEUR(hp.beneficioCompuesto))")
+                                    Text("Interés compuesto: \(TRFormatters.formatSignedEUR(hp.beneficioCompuesto, privacy: privacy))")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(hp.beneficioCompuesto >= 0 ? accentGreen : TRTheme.negative(colorScheme))
                                         .monospacedDigit()
@@ -389,6 +391,7 @@ struct SimuladorView: View {
     }
 
     private func compactAxisEUR(_ v: Double) -> String {
+        if privacy { return "••• €" }
         let absV = abs(v)
         if absV >= 1_000_000 {
             return "\(String(format: "%.1f", v / 1_000_000).replacingOccurrences(of: ".", with: ",")) M€"

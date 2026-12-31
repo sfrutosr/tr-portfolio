@@ -13,6 +13,12 @@ struct OverviewView: View {
 
     @ViewState private var hoveredIndex: Int?
 
+    private var privacy: Bool { coordinator.privacyMode }
+
+    private var benchmarkOverlay: BenchmarkOverlaySeries? {
+        coordinator.calcularOverlayBenchmark(para: series)
+    }
+
     private var trendPositive: Bool {
         if series.hasHistory, let d = series.deltaEur {
             return d >= 0
@@ -35,11 +41,17 @@ struct OverviewView: View {
 
     private var yDomain: ClosedRange<Double> {
         let isPerf = coordinator.heroChartMode == .rendimiento
-        let vals: [Double]
+        var vals: [Double]
         if isPerf {
             vals = series.points.map(\.gananciaPeriodo) + [0.0]
+            if let bench = benchmarkOverlay {
+                vals += bench.points.map(\.equivalentGainEur)
+            }
         } else if !series.isIntraday {
             vals = series.points.map(\.valorCartera) + series.points.map(\.capitalInvertido)
+            if let bench = benchmarkOverlay {
+                vals += bench.points.map(\.equivalentTotalEur)
+            }
         } else {
             vals = series.points.map(\.valorCartera)
         }
@@ -80,7 +92,7 @@ struct OverviewView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
-                    Text(resumen.valorActualTotal.map(TRFormatters.formatEUR) ?? "—")
+                    Text(resumen.valorActualTotal.map { TRFormatters.formatEUR($0, privacy: privacy) } ?? "—")
                         .font(.system(size: 40, weight: .bold))
                         .tracking(-0.8)
                         .monospacedDigit()
@@ -90,7 +102,7 @@ struct OverviewView: View {
                         HStack(spacing: 6) {
                             Image(systemName: deltaEur >= 0 ? "arrow.up.right" : "arrow.down.right")
                                 .font(.caption.bold())
-                            Text(TRFormatters.formatSignedEUR(deltaEur))
+                            Text(TRFormatters.formatSignedEUR(deltaEur, privacy: privacy))
                                 .font(.title3.weight(.bold))
                                 .monospacedDigit()
                             if let pct = series.deltaPct {
@@ -108,7 +120,7 @@ struct OverviewView: View {
                         HStack(spacing: 6) {
                             Image(systemName: pnl >= 0 ? "arrow.up.right" : "arrow.down.right")
                                 .font(.caption.bold())
-                            Text(TRFormatters.formatSignedEUR(pnl))
+                            Text(TRFormatters.formatSignedEUR(pnl, privacy: privacy))
                                 .font(.title3.weight(.bold))
                                 .monospacedDigit()
                             if let pct = resumen.rentabilidadNoRealizadaPct {
@@ -132,7 +144,7 @@ struct OverviewView: View {
                         HStack(spacing: 5) {
                             Text("Total histórico:")
                                 .foregroundStyle(.secondary)
-                            Text(TRFormatters.formatSignedEUR(totalPnL))
+                            Text(TRFormatters.formatSignedEUR(totalPnL, privacy: privacy))
                                 .fontWeight(.semibold)
                                 .foregroundStyle(totCol)
                                 .monospacedDigit()
@@ -154,7 +166,7 @@ struct OverviewView: View {
                     Text("Capital invertido")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(TRFormatters.formatEUR(resumen.capitalInvertidoTotal))
+                    Text(TRFormatters.formatEUR(resumen.capitalInvertidoTotal, privacy: privacy))
                         .font(.title2.bold())
                         .monospacedDigit()
                     Text("\(resumen.numeroCompras) \(resumen.numeroCompras == 1 ? "compra" : "compras") · \(resumen.posiciones.count) activos")
@@ -195,26 +207,57 @@ struct OverviewView: View {
 
                 Spacer()
 
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     if series.hasHistory {
-                        HStack(spacing: 6) {
-                            Rectangle()
-                                .fill(Color.clear)
-                                .frame(width: 14, height: 1)
-                                .overlay(
-                                    Rectangle()
-                                        .stroke(style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                                        .foregroundStyle(investedLineColor)
-                                )
-                            Text(coordinator.heroChartMode == .rendimiento ? "0 €" : (series.isIntraday ? "Apertura" : "Invertido"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                        if let bench = benchmarkOverlay {
+                            HStack(spacing: 5) {
+                                Rectangle()
+                                    .fill(Color.secondary.opacity(0.6))
+                                    .frame(width: 12, height: 1.5)
+                                Text("\(bench.option.titulo) (\(TRFormatters.formatPercent(bench.totalReturnPct, signed: true)))")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
                         }
 
-                        Text(series.note)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
+                        // Selector discreto de benchmark (solo rangos diarios)
+                        if !series.isIntraday {
+                            Menu {
+                                ForEach(BenchmarkOption.allCases) { opt in
+                                    Button {
+                                        coordinator.seleccionarBenchmark(opt)
+                                    } label: {
+                                        if coordinator.selectedBenchmark == opt {
+                                            Label(opt.titulo, systemImage: "checkmark")
+                                        } else {
+                                            Text(opt.titulo)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    if coordinator.isLoadingBenchmark {
+                                        ProgressView()
+                                            .controlSize(.mini)
+                                    } else {
+                                        Image(systemName: "chart.xyaxis.line")
+                                            .font(.caption2)
+                                    }
+                                    Text(coordinator.selectedBenchmark == .none
+                                         ? "Benchmark"
+                                         : "vs \(coordinator.selectedBenchmark.titulo)")
+                                        .font(.caption.weight(.medium))
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Color.primary.opacity(0.06), in: Capsule())
+                                .foregroundStyle(.secondary)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                            .help("Superponer un índice de referencia normalizado al inicio del rango")
+                        }
                     }
 
                     HStack(spacing: 2) {
@@ -299,6 +342,20 @@ struct OverviewView: View {
                         RuleMark(y: .value("Apertura", startV))
                             .foregroundStyle(TRTheme.referenceLine)
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    }
+
+                    // Línea gris sutil del benchmark normalizado al inicio del rango
+                    if let bench = benchmarkOverlay {
+                        ForEach(bench.points) { bPt in
+                            let byVal = isPerf ? bPt.equivalentGainEur : bPt.equivalentTotalEur
+                            LineMark(
+                                x: .value("Índice", bPt.index),
+                                y: .value("Benchmark", byVal),
+                                series: .value("Serie", "Benchmark")
+                            )
+                            .foregroundStyle(Color.secondary.opacity(0.55))
+                            .lineStyle(StrokeStyle(lineWidth: 1.4, dash: [3, 3]))
+                        }
                     }
 
                     // Segunda línea gris discontinua: Capital invertido acumulado (solo en Valor total diario)
@@ -394,7 +451,8 @@ struct OverviewView: View {
     }
 
     private func hoverTooltipView(for pt: PortfolioChartPoint, isPerf: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        let benchPt = benchmarkOverlay?.points.first { $0.index == pt.index }
+        return VStack(alignment: .leading, spacing: 3) {
             Text(pt.tooltipLabel)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -405,7 +463,7 @@ struct OverviewView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     let val = isPerf ? pt.gananciaPeriodo : pt.gananciaAcumulada
-                    Text(TRFormatters.formatSignedEUR(val))
+                    Text(TRFormatters.formatSignedEUR(val, privacy: privacy))
                         .font(.caption.bold())
                         .foregroundStyle(val >= 0 ? TRTheme.positive(colorScheme) : TRTheme.negative(colorScheme))
                         .monospacedDigit()
@@ -415,7 +473,7 @@ struct OverviewView: View {
                     Text("Valor total")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(TRFormatters.formatEUR(pt.valorCartera))
+                    Text(TRFormatters.formatEUR(pt.valorCartera, privacy: privacy))
                         .font(.caption.bold())
                         .monospacedDigit()
                 }
@@ -424,10 +482,22 @@ struct OverviewView: View {
                     Text("Invertido")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(TRFormatters.formatEUR(pt.capitalInvertido))
+                    Text(TRFormatters.formatEUR(pt.capitalInvertido, privacy: privacy))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
+                }
+
+                if let bPt = benchPt, let bench = benchmarkOverlay {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(bench.option.titulo)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(TRFormatters.formatPercent(bPt.returnPct, signed: true))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
                 }
             }
         }
@@ -469,9 +539,9 @@ struct OverviewView: View {
 
     private var secondaryKPIGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 14)], spacing: 14) {
-            kpiCard(title: "Comisiones totales", value: TRFormatters.formatEUR(resumen.comisionesTotales))
-            kpiCard(title: "Dividendos cobrados", value: TRFormatters.formatEUR(resumen.dividendosTotales))
-            kpiCard(title: "Intereses de liquidez", value: TRFormatters.formatEUR(resumen.interesesTotales))
+            kpiCard(title: "Comisiones totales", value: TRFormatters.formatEUR(resumen.comisionesTotales, privacy: privacy))
+            kpiCard(title: "Dividendos cobrados", value: TRFormatters.formatEUR(resumen.dividendosTotales, privacy: privacy))
+            kpiCard(title: "Intereses de liquidez", value: TRFormatters.formatEUR(resumen.interesesTotales, privacy: privacy))
             kpiCard(title: "Activos valorados", value: "\(resumen.activosConPrecio) / \(resumen.posiciones.count)")
         }
     }

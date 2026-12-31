@@ -10,6 +10,7 @@ struct FiscalidadView: View {
     @ViewState private var selectedYear: Int? = nil // nil = Todos los años
     @ViewState private var hoveredSaleID: String?
 
+    private var privacy: Bool { coordinator.privacyMode }
     private var positiveColor: Color { TRTheme.positive(colorScheme) }
     private var negativeColor: Color { TRTheme.negative(colorScheme) }
 
@@ -45,33 +46,33 @@ struct FiscalidadView: View {
                     fiscalKPICard(
                         title: "Ganancia/Pérdida FIFO",
                         value: report.closedSales.isEmpty
-                            ? TRFormatters.formatEUR(0)
-                            : TRFormatters.formatSignedEUR(report.totalCapitalGain),
+                            ? TRFormatters.formatEUR(0, privacy: privacy)
+                            : TRFormatters.formatSignedEUR(report.totalCapitalGain, privacy: privacy),
                         valueColor: report.closedSales.isEmpty
                             ? .primary
                             : (report.totalCapitalGain >= 0 ? positiveColor : negativeColor),
-                        subtitle: "\(report.closedSales.count) \(report.closedSales.count == 1 ? "lote vendido" : "lotes vendidos") · Adq: \(TRFormatters.formatEUR(report.totalAcquisition))"
+                        subtitle: "\(report.closedSales.count) \(report.closedSales.count == 1 ? "lote vendido" : "lotes vendidos") · Adq: \(TRFormatters.formatEUR(report.totalAcquisition, privacy: privacy))"
                     )
 
                     fiscalKPICard(
                         title: "Dividendos (bruto)",
-                        value: TRFormatters.formatEUR(report.dividendsGross),
+                        value: TRFormatters.formatEUR(report.dividendsGross, privacy: privacy),
                         valueColor: .primary,
-                        subtitle: "Ret: \(TRFormatters.formatEUR(report.dividendsTax)) · Neto: \(TRFormatters.formatEUR(report.dividendsNet)) (\(report.dividendsCount))"
+                        subtitle: "Ret: \(TRFormatters.formatEUR(report.dividendsTax, privacy: privacy)) · Neto: \(TRFormatters.formatEUR(report.dividendsNet, privacy: privacy)) (\(report.dividendsCount))"
                     )
 
                     fiscalKPICard(
                         title: "Intereses (bruto)",
-                        value: TRFormatters.formatEUR(report.interestGross),
+                        value: TRFormatters.formatEUR(report.interestGross, privacy: privacy),
                         valueColor: .primary,
-                        subtitle: "Ret: \(TRFormatters.formatEUR(report.interestTax)) · Neto: \(TRFormatters.formatEUR(report.interestNet)) (\(report.interestCount))"
+                        subtitle: "Ret: \(TRFormatters.formatEUR(report.interestTax, privacy: privacy)) · Neto: \(TRFormatters.formatEUR(report.interestNet, privacy: privacy)) (\(report.interestCount))"
                     )
 
                     fiscalKPICard(
                         title: "Total ingresos pasivos",
-                        value: TRFormatters.formatEUR(report.passiveTotalGross),
+                        value: TRFormatters.formatEUR(report.passiveTotalGross, privacy: privacy),
                         valueColor: report.passiveTotalGross > 0 ? positiveColor : .primary,
-                        subtitle: "Retenciones: \(TRFormatters.formatEUR(report.passiveTotalTax)) · Neto: \(TRFormatters.formatEUR(report.passiveTotalNet))"
+                        subtitle: "Retenciones: \(TRFormatters.formatEUR(report.passiveTotalTax, privacy: privacy)) · Neto: \(TRFormatters.formatEUR(report.passiveTotalNet, privacy: privacy))"
                     )
                 }
 
@@ -82,7 +83,7 @@ struct FiscalidadView: View {
                             .font(.headline)
                         Spacer()
                         if !report.closedSales.isEmpty {
-                            Text("Transmisión total: \(TRFormatters.formatEUR(report.totalTransmission))")
+                            Text("Transmisión total: \(TRFormatters.formatEUR(report.totalTransmission, privacy: privacy))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -148,7 +149,7 @@ struct FiscalidadView: View {
                                             .font(.body.weight(.semibold))
                                             .lineLimit(1)
                                         Text(row.comisionesIncluidas > 0
-                                             ? "\(row.simbolo) · Com: \(TRFormatters.formatEUR(row.comisionesIncluidas))"
+                                             ? "\(row.simbolo) · Com: \(TRFormatters.formatEUR(row.comisionesIncluidas, privacy: privacy))"
                                              : row.simbolo)
                                             .font(.caption.monospaced())
                                             .foregroundStyle(.secondary)
@@ -159,15 +160,15 @@ struct FiscalidadView: View {
                                         .monospacedDigit()
                                         .frame(width: 96, alignment: .trailing)
 
-                                    Text(TRFormatters.formatEUR(row.valorAdquisicion))
+                                    Text(TRFormatters.formatEUR(row.valorAdquisicion, privacy: privacy))
                                         .monospacedDigit()
                                         .frame(width: 112, alignment: .trailing)
 
-                                    Text(TRFormatters.formatEUR(row.valorTransmision))
+                                    Text(TRFormatters.formatEUR(row.valorTransmision, privacy: privacy))
                                         .monospacedDigit()
                                         .frame(width: 112, alignment: .trailing)
 
-                                    Text(TRFormatters.formatSignedEUR(row.resultadoEur))
+                                    Text(TRFormatters.formatSignedEUR(row.resultadoEur, privacy: privacy))
                                         .fontWeight(.semibold)
                                         .foregroundStyle(row.resultadoEur >= 0 ? positiveColor : negativeColor)
                                         .monospacedDigit()

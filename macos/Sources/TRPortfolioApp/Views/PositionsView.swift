@@ -13,7 +13,11 @@ struct PositionsView: View {
     @ViewState private var sortColumn: PositionSortColumn = .valorActual
     @ViewState private var sortAscending: Bool = false
     @ViewState private var editingCostPosition: PosicionAgregada?
+    @ViewState private var selectedDetailPosition: PosicionAgregada?
     @ViewState private var hoveredRowID: String?
+    @FocusState private var isSearchFocused: Bool
+
+    private var privacy: Bool { coordinator.privacyMode }
 
     private var positiveColor: Color {
         TRTheme.positive(colorScheme)
@@ -56,41 +60,69 @@ struct PositionsView: View {
                     description: Text("Importa un CSV de Trade Republic para visualizar tus activos.")
                 )
             } else {
-                VStack(spacing: 0) {
-                    // Cabecera ordenable fija
-                    headerRow
-                    Divider()
+                VStack(spacing: 12) {
+                    // Barra de búsqueda rápida enfocable con ⌘F
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(.secondary)
+                        TextField("Buscar activo, ISIN o ticker… (⌘F)", text: $searchText)
+                            .textFieldStyle(.plain)
+                            .focused($isSearchFocused)
+                        if !searchText.isEmpty {
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .trCard(cornerRadius: 10, thin: true)
 
-                    // Filas ordenadas y filtradas
-                    if filteredAndSorted.isEmpty {
-                        ContentUnavailableView(
-                            "Sin coincidencias",
-                            systemImage: "magnifyingglass",
-                            description: Text("Ningún activo coincide con «\(searchText)».")
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        ScrollView {
-                            LazyVStack(spacing: 0) {
-                                ForEach(Array(filteredAndSorted.enumerated()), id: \.element.id) { idx, pos in
-                                    positionRow(pos)
-                                    if idx < filteredAndSorted.count - 1 {
-                                        Divider()
-                                            .opacity(TRTheme.subtleDividerOpacity)
-                                            .padding(.horizontal, 16)
+                    VStack(spacing: 0) {
+                        // Cabecera ordenable fija
+                        headerRow
+                        Divider()
+
+                        // Filas ordenadas y filtradas
+                        if filteredAndSorted.isEmpty {
+                            ContentUnavailableView(
+                                "Sin coincidencias",
+                                systemImage: "magnifyingglass",
+                                description: Text("Ningún activo coincide con «\(searchText)».")
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            ScrollView {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(Array(filteredAndSorted.enumerated()), id: \.element.id) { idx, pos in
+                                        positionRow(pos)
+                                        if idx < filteredAndSorted.count - 1 {
+                                            Divider()
+                                                .opacity(TRTheme.subtleDividerOpacity)
+                                                .padding(.horizontal, 16)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .trCard(cornerRadius: 16)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .trCard(cornerRadius: 16)
                 .padding(20)
             }
         }
-        .searchable(text: $searchText, prompt: "Buscar activo, ISIN o ticker...")
         .navigationTitle("Posiciones (\(resumen.posiciones.count))")
+        .onChange(of: coordinator.focusPositionsSearchTrigger) { _, _ in
+            isSearchFocused = true
+        }
+        .sheet(item: $selectedDetailPosition) { pos in
+            AssetDetailSheet(perfil: perfil, position: pos)
+        }
         .sheet(item: $editingCostPosition) { pos in
             CostAdjustmentSheet(
                 position: pos,
@@ -224,7 +256,7 @@ struct PositionsView: View {
 
             // 3. Precio actual / Cierre
             VStack(alignment: .trailing, spacing: 2) {
-                Text(pos.precioActual.map(TRFormatters.formatEUR) ?? "—")
+                Text(pos.precioActual.map { TRFormatters.formatEUR($0) } ?? "—")
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
                 Text("Cierre: \(TRFormatters.formatISODateToES(pos.fechaCierre))")
@@ -237,7 +269,7 @@ struct PositionsView: View {
             // 4. Invertido + lápiz de ajuste manual + Comisiones
             VStack(alignment: .trailing, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(TRFormatters.formatEUR(pos.capitalInvertido))
+                    Text(TRFormatters.formatEUR(pos.capitalInvertido, privacy: privacy))
                         .font(.body.weight(.semibold))
                         .monospacedDigit()
                     Button {
@@ -255,7 +287,7 @@ struct PositionsView: View {
                           ? "Editar o eliminar el ajuste manual de coste"
                           : "Ajustar manualmente el coste de adquisición (€)")
                 }
-                Text("Com: \(TRFormatters.formatEUR(pos.comisiones))")
+                Text("Com: \(TRFormatters.formatEUR(pos.comisiones, privacy: privacy))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -264,7 +296,7 @@ struct PositionsView: View {
 
             // 5. Valor actual + Peso
             VStack(alignment: .trailing, spacing: 2) {
-                Text(pos.valorActual.map(TRFormatters.formatEUR) ?? "—")
+                Text(pos.valorActual.map { TRFormatters.formatEUR($0, privacy: privacy) } ?? "—")
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
                 Text(TRFormatters.formatPercent(pos.pesoCarteraPct))
@@ -278,7 +310,7 @@ struct PositionsView: View {
             VStack(alignment: .trailing, spacing: 2) {
                 if let pnl = pos.rentabilidadEur {
                     let col: Color = pnl >= 0 ? positiveColor : negativeColor
-                    Text(TRFormatters.formatSignedEUR(pnl))
+                    Text(TRFormatters.formatSignedEUR(pnl, privacy: privacy))
                         .font(.body.weight(.semibold))
                         .foregroundStyle(col)
                         .monospacedDigit()
@@ -296,7 +328,11 @@ struct PositionsView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 11)
+        .contentShape(Rectangle())
         .background(hoveredRowID == pos.id ? TRTheme.rowHover : Color.clear)
+        .onTapGesture {
+            selectedDetailPosition = pos
+        }
         .onHover { hovering in
             hoveredRowID = hovering ? pos.id : (hoveredRowID == pos.id ? nil : hoveredRowID)
         }

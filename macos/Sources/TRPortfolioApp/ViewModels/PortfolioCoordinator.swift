@@ -1,30 +1,71 @@
 import Foundation
 import Observation
+import SwiftUI
 import TRPortfolioCore
+
+enum SidebarSection: String, CaseIterable, Identifiable {
+    case resumen = "Resumen"
+    case posiciones = "Posiciones"
+    case fiscalidad = "Fiscalidad"
+    case rebalanceo = "Rebalanceo"
+    case simulador = "Simulador"
+    case dividendos = "Dividendos"
+
+    var id: String { rawValue }
+
+    var systemImage: String {
+        switch self {
+        case .resumen: return "chart.line.uptrend.xyaxis"
+        case .posiciones: return "square.stack.3d.up"
+        case .fiscalidad: return "doc.text"
+        case .rebalanceo: return "slider.horizontal.3"
+        case .simulador: return "sparkles"
+        case .dividendos: return "banknote"
+        }
+    }
+
+    var shortcutKey: KeyEquivalent {
+        switch self {
+        case .resumen: return "1"
+        case .posiciones: return "2"
+        case .fiscalidad: return "3"
+        case .rebalanceo: return "4"
+        case .simulador: return "5"
+        case .dividendos: return "6"
+        }
+    }
+}
 
 /// Coordinador principal de estado (`@Observable`) con persistencia local atómica en JSON
 /// (`Application Support/TRPortfolio/portfolio-store.json`), importación CSV, resolución automática
-/// de tickers en segundo plano y actualización de cotizaciones en EUR vía Yahoo Finance.
+/// de tickers en segundo plano, benchmarks, modo privacidad y actualización automática discreta.
 @Observable
 @MainActor
 final class PortfolioCoordinator {
     var database: PortfolioDatabase
     var selectedProfileID: UUID?
+    var selectedSection: SidebarSection? = .resumen
     var incluirPerksComoInvertido: Bool = false
     var heroRange: HeroChartRange = .oneMonth
     var heroChartMode: HeroChartMode = .rendimiento
+    var selectedBenchmark: BenchmarkOption = .none
+    var privacyMode: Bool = false
     var isWorking: Bool = false
+    var isAutoRefreshing: Bool = false
+    var isLoadingBenchmark: Bool = false
     var statusMessage: String?
     var errorMessage: String?
     var ultimaActualizacionPrecios: Date?
 
-    // Triggers compartidos entre la barra de menús Archivo y MainWindowView
+    // Triggers compartidos entre la barra de menús Archivo/Ver y MainWindowView
     var showImportCSVSheet: Bool = false
     var showExportBackupSheet: Bool = false
     var showRestoreBackupSheet: Bool = false
+    var focusPositionsSearchTrigger: Int = 0
 
     private let repository: LocalPortfolioRepository
     private let yahooService = YahooFinanceService()
+    private var didRunAutoRefreshCheck = false
 
     init(repository: LocalPortfolioRepository = LocalPortfolioRepository()) {
         self.repository = repository
@@ -160,12 +201,109 @@ final class PortfolioCoordinator {
         }
     }
 
+    /// Actualización automática discreta al arrancar si la caché tiene > 4 h o es de un día anterior.
+    func triggerAutoRefreshIfNeeded() async {
+        guard !didRunAutoRefreshCheck else { return }
+        didRunAutoRefreshCheck = true
+
+        let userMappings = database.mapeos.filter { !$0.simbolo.hasPrefix("__BENCH_") }
+        let lastDate = userMappings.compactMap(\.ultimaActualizacion).max()
+        guard AutoRefreshPolicy.shouldAutoRefresh(
+            lastUpdated: lastDate,
+            hasCachedAssets: !userMappings.isEmpty
+        ) else {
+            return
+        }
+
+        isAutoRefreshing = true
+        await actualizarPrecios(perfil: activeProfile, forzarReResolucion: false, silencioso: true)
+        isAutoRefreshing = false
+    }
+
+    /// Selecciona un benchmark y descarga/cachea su histórico en segundo plano si no está actualizado.
+    func seleccionarBenchmark(_ option: BenchmarkOption) {
+        selectedBenchmark = option
+        guard option != .none, let cacheKey = option.cacheSymbol else { return }
+
+        let existing = database.mapeos.first { $0.simbolo == cacheKey }
+        let needsFetch = existing == nil
+            || (existing?.historicoDiario.isEmpty ?? true)
+            || AutoRefreshPolicy.shouldAutoRefresh(lastUpdated: existing?.ultimaActualizacion, hasCachedAssets: true)
+
+        guard needsFetch else { return }
+
+        Task {
+            await fetchAndCacheBenchmark(option)
+        }
+    }
+
+    private func fetchAndCacheBenchmark(_ option: BenchmarkOption) async {
+        guard let cacheKey = option.cacheSymbol else { return }
+        isLoadingBenchmark = true
+        defer { isLoadingBenchmark = false }
+
+        for candidate in option.candidateTickers {
+            if let snap = try? await yahooService.fetchMarketData(for: candidate), !snap.historicoDiario.isEmpty {
+                let mapeo = ActivoMapeo(
+                    simbolo: cacheKey,
+                    tickerYahoo: candidate,
+                    bolsa: "BENCHMARK",
+                    divisa: "EUR",
+                    divisaOriginal: snap.divisaOriginal,
+                    tasaCambioAplicada: snap.tasaCambioAplicada,
+                    nombre: option.titulo,
+                    ultimoPrecio: snap.ultimoPrecio,
+                    fechaCierre: snap.fechaCierre,
+                    fechaIntradia: snap.fechaIntradia,
+                    ultimaActualizacion: Date(),
+                    historicoDiario: snap.historicoDiario,
+                    historicoIntradia: snap.historicoIntradia,
+                    splits: snap.splits
+                )
+                upsertMapeo(mapeo)
+                persist()
+                return
+            }
+        }
+    }
+
+    func calcularOverlayBenchmark(para series: PortfolioEvolutionSeries) -> BenchmarkOverlaySeries? {
+        guard selectedBenchmark != .none, let key = selectedBenchmark.cacheSymbol else { return nil }
+        let mapeo = database.mapeos.first { $0.simbolo == key }
+        return BenchmarkEngine.computeOverlay(
+            option: selectedBenchmark,
+            benchmarkMapeo: mapeo,
+            portfolioSeries: series
+        )
+    }
+
+    func mapeo(para simbolo: String) -> ActivoMapeo? {
+        let key = simbolo.uppercased()
+        return database.mapeos.first { $0.simbolo.uppercased() == key }
+    }
+
+    func movimientosDeActivo(perfil: Perfil, simbolo: String) -> [AssetMovementRow] {
+        let txs = database.transacciones
+            .filter { $0.perfilID == perfil.id }
+            .map(TxSnapshot.init(from:))
+        let splits = mapeo(para: simbolo)?.splits ?? []
+        return AssetDetailEngine.computeMovements(transacciones: txs, simbolo: simbolo, splits: splits)
+    }
+
+    func enfocarBusquedaPosiciones() {
+        selectedSection = .posiciones
+        focusPositionsSearchTrigger += 1
+    }
+
     /// Actualiza cotizaciones (con conversión automática a EUR), históricos diarios/intradía y splits
-    /// de todos los activos mapeados. Si un ticker aún no cotiza en EUR, intenta primero verificar
-    /// si existe una cotización europea `.DE`/`.F`/`EUR` antes de aplicar conversión FX.
-    func actualizarPrecios(perfil: Perfil?, forzarReResolucion: Bool = false) async {
+    /// de todos los activos mapeados. Si `silencioso == true`, no muestra mensajes intrusivos en el pie.
+    func actualizarPrecios(
+        perfil: Perfil?,
+        forzarReResolucion: Bool = false,
+        silencioso: Bool = false
+    ) async {
         guard !isWorking else { return }
-        errorMessage = nil
+        if !silencioso { errorMessage = nil }
         isWorking = true
         await yahooService.clearFXCache()
 
@@ -188,7 +326,7 @@ final class PortfolioCoordinator {
         }
 
         guard !database.mapeos.isEmpty else {
-            statusMessage = "No hay activos todavía para actualizar precios."
+            if !silencioso { statusMessage = "No hay activos todavía para actualizar precios." }
             isWorking = false
             return
         }
@@ -199,18 +337,21 @@ final class PortfolioCoordinator {
 
         for idx in database.mapeos.indices {
             let sym = database.mapeos[idx].simbolo
+            let isBenchmark = sym.hasPrefix("__BENCH_")
             var ticker = database.mapeos[idx].tickerYahoo
 
-            // Re-resolver si el usuario lo solicitó explícitamente o si el ticker actual no es .DE/.F/EUR
-            let needsReResolve = forzarReResolucion
-                || ticker.isEmpty
-                || (YahooFinanceService.isISIN(sym)
-                    && !ticker.uppercased().hasSuffix(".DE")
-                    && !ticker.uppercased().hasSuffix(".F")
-                    && database.mapeos[idx].divisaOriginal != "EUR")
+            // Re-resolver si el usuario lo solicitó explícitamente o si el ticker actual no es .DE/.F/EUR (nunca en benchmarks)
+            let needsReResolve = !isBenchmark && (
+                forzarReResolucion
+                    || ticker.isEmpty
+                    || (YahooFinanceService.isISIN(sym)
+                        && !ticker.uppercased().hasSuffix(".DE")
+                        && !ticker.uppercased().hasSuffix(".F")
+                        && database.mapeos[idx].divisaOriginal != "EUR")
+            )
 
             if needsReResolve {
-                statusMessage = "Verificando ticker \(idx + 1)/\(total) (\(sym))..."
+                if !silencioso { statusMessage = "Verificando ticker \(idx + 1)/\(total) (\(sym))..." }
                 if let resolved = try? await yahooService.resolveTicker(
                     for: sym,
                     fallbackName: database.mapeos[idx].nombre.isEmpty ? nil : database.mapeos[idx].nombre
@@ -225,7 +366,7 @@ final class PortfolioCoordinator {
             }
 
             guard !ticker.isEmpty else { continue }
-            statusMessage = "Actualizando precios \(idx + 1)/\(total) (\(ticker))..."
+            if !silencioso { statusMessage = "Actualizando precios \(idx + 1)/\(total) (\(ticker))..." }
 
             do {
                 let snap = try await yahooService.fetchMarketData(for: ticker)
@@ -244,9 +385,11 @@ final class PortfolioCoordinator {
                     database.mapeos[idx].splits = manuales + snap.splits
                 }
                 database.mapeos[idx].ultimaActualizacion = Date()
-                actualizados += 1
-                if snap.divisaOriginal != "EUR" {
-                    convertidosFX += 1
+                if !isBenchmark {
+                    actualizados += 1
+                    if snap.divisaOriginal != "EUR" {
+                        convertidosFX += 1
+                    }
                 }
             } catch {
                 // Conservar siempre el último precio válido previo si Yahoo falla
@@ -256,8 +399,11 @@ final class PortfolioCoordinator {
 
         persist()
         ultimaActualizacionPrecios = Date()
-        let fxNote = convertidosFX > 0 ? " · \(convertidosFX) con conversión FX a EUR" : ""
-        statusMessage = "Precios actualizados (\(actualizados)/\(total) activos\(fxNote))"
+        if !silencioso {
+            let userTotal = database.mapeos.filter { !$0.simbolo.hasPrefix("__BENCH_") }.count
+            let fxNote = convertidosFX > 0 ? " · \(convertidosFX) con conversión FX a EUR" : ""
+            statusMessage = "Precios actualizados (\(actualizados)/\(userTotal) activos\(fxNote))"
+        }
         isWorking = false
     }
 

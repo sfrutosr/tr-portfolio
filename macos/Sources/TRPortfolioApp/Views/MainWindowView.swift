@@ -2,32 +2,9 @@ import SwiftUI
 import TRPortfolioCore
 import UniformTypeIdentifiers
 
-enum SidebarSection: String, CaseIterable, Identifiable {
-    case resumen = "Resumen"
-    case posiciones = "Posiciones"
-    case fiscalidad = "Fiscalidad"
-    case rebalanceo = "Rebalanceo"
-    case simulador = "Simulador"
-    case dividendos = "Dividendos"
-
-    var id: String { rawValue }
-
-    var systemImage: String {
-        switch self {
-        case .resumen: return "chart.line.uptrend.xyaxis"
-        case .posiciones: return "square.stack.3d.up"
-        case .fiscalidad: return "doc.text"
-        case .rebalanceo: return "slider.horizontal.3"
-        case .simulador: return "sparkles"
-        case .dividendos: return "banknote"
-        }
-    }
-}
-
 struct MainWindowView: View {
     @Environment(PortfolioCoordinator.self) private var coordinator
 
-    @ViewState private var selectedSection: SidebarSection? = .resumen
     @ViewState private var showingCreateProfile = false
     @ViewState private var isDropTargeted = false
     @ViewState private var backupExportDoc: PortfolioBackupDocument?
@@ -46,7 +23,7 @@ struct MainWindowView: View {
         @Bindable var bindableCoordinator = coordinator
 
         NavigationSplitView {
-            List(selection: $selectedSection) {
+            List(selection: $bindableCoordinator.selectedSection) {
                 Section("Cartera") {
                     sidebarRow(.resumen)
                     sidebarRow(.posiciones)
@@ -69,7 +46,7 @@ struct MainWindowView: View {
 
                 if let perfil = activeProfile {
                     let resumen = coordinator.calcularResumen(perfil: perfil)
-                    detailContent(for: selectedSection ?? .resumen, perfil: perfil, resumen: resumen)
+                    detailContent(for: coordinator.selectedSection ?? .resumen, perfil: perfil, resumen: resumen)
                 } else {
                     emptyProfilesView
                 }
@@ -94,6 +71,16 @@ struct MainWindowView: View {
 
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
+                    coordinator.privacyMode.toggle()
+                } label: {
+                    Image(systemName: coordinator.privacyMode ? "eye.slash" : "eye")
+                        .foregroundStyle(coordinator.privacyMode ? Color.accentColor : Color.primary)
+                }
+                .help(coordinator.privacyMode
+                      ? "Desactivar Modo Privacidad (⌘P)"
+                      : "Activar Modo Privacidad para ocultar importes en € (⌘P)")
+
+                Button {
                     coordinator.showImportCSVSheet = true
                 } label: {
                     Label("Importar CSV", systemImage: "square.and.arrow.down")
@@ -111,7 +98,7 @@ struct MainWindowView: View {
                         HStack(spacing: 6) {
                             ProgressView()
                                 .controlSize(.small)
-                            Text("Actualizando…")
+                            Text(coordinator.isAutoRefreshing ? "Sincronizando…" : "Actualizando…")
                         }
                     } else {
                         Label("Actualizar precios", systemImage: "arrow.clockwise")
@@ -209,6 +196,9 @@ struct MainWindowView: View {
                 _ = coordinator.crearPerfil(nombre: nombre)
             }
         }
+        .task {
+            await coordinator.triggerAutoRefreshIfNeeded()
+        }
     }
 
     private func prepareAndTriggerBackupExport() {
@@ -225,7 +215,7 @@ struct MainWindowView: View {
     private func sidebarRow(_ section: SidebarSection) -> some View {
         Label {
             Text(section.rawValue)
-                .font(.body.weight(selectedSection == section ? .semibold : .regular))
+                .font(.body.weight(coordinator.selectedSection == section ? .semibold : .regular))
         } icon: {
             Image(systemName: section.systemImage)
                 .symbolRenderingMode(.hierarchical)

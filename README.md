@@ -38,21 +38,19 @@ Disponible en su **versión 1.3.0** con integración estética nativa de macOS (
 
 ## Capturas
 
-> Coloca tus capturas en `docs/screenshots/` (usando el **Modo Privacidad `⌘P`** para ocultar los importes en `€`) y descomenta las líneas inferiores para mostrarlas aquí:
+> Capturas reales de **TR Portfolio v1.3.0** en macOS con el **Modo Privacidad (`⌘P`)** activado para ocultar importes en `€`.
 
-<!--
 ### Resumen (Modo Oscuro · Privacidad activa)
 ![Resumen en modo oscuro](docs/screenshots/resumen-dark.png)
 
 ### Resumen (Modo Claro · Privacidad activa)
 ![Resumen en modo claro](docs/screenshots/resumen-light.png)
 
-### Posiciones y Treemap / Mapa de calor
+### Posiciones — Treemap / Mapa de calor
 ![Treemap de posiciones](docs/screenshots/posiciones-treemap.png)
 
-### Detalle por activo y Widget en barra de menú
+### Detalle por activo, alertas de precio y clasificación
 ![Detalle de activo](docs/screenshots/detalle-activo.png)
--->
 
 ### Compilar, probar y empaquetar `.app`
 

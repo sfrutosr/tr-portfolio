@@ -206,7 +206,7 @@ struct CommandPaletteView: View {
             )
         )
 
-        if coordinator.isDemoMode {
+        if coordinator.isShowingDemoBanner {
             let exitTitle = l10n.t(.cmdPaletteActionExitDemo)
             list.append(
                 CommandPaletteEntry(
@@ -220,8 +220,8 @@ struct CommandPaletteView: View {
                     trailingText: nil,
                     trailingColor: nil,
                     action: {
-                        coordinator.salirModoDemo()
                         onClose()
+                        coordinator.solicitarSalirModoDemo()
                     }
                 )
             )

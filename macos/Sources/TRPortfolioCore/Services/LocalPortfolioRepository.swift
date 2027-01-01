@@ -59,6 +59,75 @@ public struct PortfolioDatabase: Codable, Sendable {
     }
 }
 
+/// Resultado de eliminar un perfil y limpiar sus datos locales asociados.
+public enum ProfileDeletionResult: Sendable, Equatable {
+    case deleted(profileName: String, removedTransactions: Int, removedNotes: Int, removedOrphanedMappings: Int)
+    case cannotDeleteLastProfile
+    case notFound
+}
+
+/// Reglas puras y testeables para borrado seguro de perfiles y limpieza de datos/caché asociada.
+public enum ProfileManager {
+    public static func isDemoProfile(_ perfil: Perfil) -> Bool {
+        perfil.id == DemoPortfolioGenerator.demoProfileUUID
+            || perfil.nombre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "demo portfolio"
+    }
+
+    public static func transactionCount(for profileID: UUID, in database: PortfolioDatabase) -> Int {
+        database.transacciones.reduce(0) { $0 + ($1.perfilID == profileID ? 1 : 0) }
+    }
+
+    /// Elimina un perfil y todos sus datos vinculados (transacciones, ajustes de coste, objetivos de rebalanceo,
+    /// notas por activo y caché/alertas/clasificaciones huérfanas que no use ningún otro perfil).
+    /// Impide eliminar el último perfil restante salvo que `allowDeletingLast == true`.
+    @discardableResult
+    public static func deleteProfile(
+        id: UUID,
+        in database: inout PortfolioDatabase,
+        allowDeletingLast: Bool = false
+    ) -> ProfileDeletionResult {
+        guard let target = database.perfiles.first(where: { $0.id == id }) else {
+            return .notFound
+        }
+        guard allowDeletingLast || database.perfiles.count > 1 else {
+            return .cannotDeleteLastProfile
+        }
+
+        database.perfiles.removeAll { $0.id == id }
+
+        let beforeTxCount = database.transacciones.count
+        database.transacciones.removeAll { $0.perfilID == id }
+        let removedTxs = beforeTxCount - database.transacciones.count
+
+        database.ajustesCoste.removeAll { $0.perfilID == id }
+        database.objetivosRebalanceo.removeAll { $0.perfilID == id }
+
+        let beforeNotesCount = database.notasActivos.count
+        database.notasActivos.removeAll { $0.perfilID == id }
+        let removedNotes = beforeNotesCount - database.notasActivos.count
+
+        // Limpiar caché de cotizaciones, clasificaciones y alertas huérfanas que ya no referencia ningún perfil restante
+        let remainingSymbols = Set(database.transacciones.map { $0.simbolo.uppercased() })
+        let beforeMapeosCount = database.mapeos.count
+        database.mapeos.removeAll { mapeo in
+            let sym = mapeo.simbolo.uppercased()
+            if sym.hasPrefix("__BENCH_") { return false }
+            return !remainingSymbols.contains(sym)
+        }
+        let removedMapeos = beforeMapeosCount - database.mapeos.count
+
+        database.clasificacionesActivos.removeAll { !remainingSymbols.contains($0.simbolo.uppercased()) }
+        database.alertasPrecio.removeAll { !remainingSymbols.contains($0.simbolo.uppercased()) }
+
+        return .deleted(
+            profileName: target.nombre,
+            removedTransactions: removedTxs,
+            removedNotes: removedNotes,
+            removedOrphanedMappings: removedMapeos
+        )
+    }
+}
+
 /// Almacenamiento atómico en JSON en `~/Library/Application Support/TRPortfolio/portfolio-store.json`
 /// o en una carpeta personalizada (por ejemplo iCloud Drive) resuelta mediante *security-scoped bookmark*.
 public struct LocalPortfolioRepository: Sendable {

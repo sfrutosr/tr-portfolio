@@ -607,6 +607,25 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case updaterExtractFailed
     case updaterAppNotFound
     case updaterDownloadFailedFmt
+
+    // Gestión y eliminación segura de perfiles + salida de modo Demo
+    case toolbarDeleteProfileFmt
+    case profileDeleteConfirmTitleFmt
+    case profileDeleteConfirmMessageFmt
+    case profileDeleteButton
+    case profileCannotDeleteLastHint
+    case profileStatusDeletedFmt
+    case settingsProfilesSection
+    case settingsProfilesActiveBadge
+    case settingsProfilesSwitchButton
+    case settingsProfilesTxCountFmt
+    case settingsProfilesDemoNotice
+    case demoExitConfirmTitle
+    case demoExitConfirmMessage
+    case demoExitAndDeleteButton
+    case demoExitKeepButton
+    case demoStatusExitedDeleted
+    case demoStatusExitedKept
 }
 
 /// Diccionario centralizado bilingüe (Español / Inglés) en Swift puro.
@@ -1186,7 +1205,25 @@ public enum L10n {
         .updaterRevealInFinder: "Mostrar .zip en Finder",
         .updaterExtractFailed: "No se pudo descomprimir el paquete de actualización (.zip).",
         .updaterAppNotFound: "No se encontró TR Portfolio.app dentro del archivo descargado.",
-        .updaterDownloadFailedFmt: "Error al descargar la actualización: %@"
+        .updaterDownloadFailedFmt: "Error al descargar la actualización: %@",
+
+        .toolbarDeleteProfileFmt: "Eliminar perfil «%@»…",
+        .profileDeleteConfirmTitleFmt: "¿Eliminar el perfil «%@»?",
+        .profileDeleteConfirmMessageFmt: "Se eliminarán permanentemente este perfil, sus %d operaciones, notas, ajustes de coste, objetivos de rebalanceo y caché huérfana asociada. Esta acción no se puede deshacer.",
+        .profileDeleteButton: "Eliminar perfil",
+        .profileCannotDeleteLastHint: "No puedes eliminar el único perfil existente.",
+        .profileStatusDeletedFmt: "Perfil «%@» eliminado (%d operaciones borradas).",
+        .settingsProfilesSection: "Perfiles",
+        .settingsProfilesActiveBadge: "Activo",
+        .settingsProfilesSwitchButton: "Usar",
+        .settingsProfilesTxCountFmt: "%d operaciones",
+        .settingsProfilesDemoNotice: "Sal del modo Demo para gestionar o eliminar tus perfiles reales.",
+        .demoExitConfirmTitle: "Salir del modo Demo",
+        .demoExitConfirmMessage: "Volverás a tu perfil real. ¿Quieres eliminar automáticamente el perfil Demo para mantener limpio el selector de perfiles?",
+        .demoExitAndDeleteButton: "Volver y eliminar Demo",
+        .demoExitKeepButton: "Conservar en el selector",
+        .demoStatusExitedDeleted: "Has salido del modo Demo y se ha eliminado el perfil Demo.",
+        .demoStatusExitedKept: "Has salido del modo Demo (Demo Portfolio conservado en el selector de perfiles)."
     ]
 
     // MARK: - English Table (EN)
@@ -1733,6 +1770,24 @@ public enum L10n {
         .updaterRevealInFinder: "Reveal .zip in Finder",
         .updaterExtractFailed: "Failed to extract the downloaded update package (.zip).",
         .updaterAppNotFound: "TR Portfolio.app was not found inside the downloaded archive.",
-        .updaterDownloadFailedFmt: "Failed to download update: %@"
+        .updaterDownloadFailedFmt: "Failed to download update: %@",
+
+        .toolbarDeleteProfileFmt: "Delete Profile “%@”…",
+        .profileDeleteConfirmTitleFmt: "Delete profile “%@”?",
+        .profileDeleteConfirmMessageFmt: "This will permanently delete this profile along with its %d transactions, notes, cost adjustments, rebalancing targets, and orphaned cache. This action cannot be undone.",
+        .profileDeleteButton: "Delete Profile",
+        .profileCannotDeleteLastHint: "You cannot delete the only remaining profile.",
+        .profileStatusDeletedFmt: "Profile “%@” deleted (%d transactions removed).",
+        .settingsProfilesSection: "Profiles",
+        .settingsProfilesActiveBadge: "Active",
+        .settingsProfilesSwitchButton: "Switch",
+        .settingsProfilesTxCountFmt: "%d transactions",
+        .settingsProfilesDemoNotice: "Exit Demo Mode to manage or delete your real profiles.",
+        .demoExitConfirmTitle: "Exit Demo Mode",
+        .demoExitConfirmMessage: "You will return to your real portfolio. Do you want to automatically remove the Demo profile to keep the profile selector clean?",
+        .demoExitAndDeleteButton: "Return & Delete Demo",
+        .demoExitKeepButton: "Keep in Selector",
+        .demoStatusExitedDeleted: "Exited Demo Mode and removed the Demo profile.",
+        .demoStatusExitedKept: "Exited Demo Mode (Demo Portfolio kept in the profile selector)."
     ]
 }

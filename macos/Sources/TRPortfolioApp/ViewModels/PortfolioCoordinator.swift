@@ -126,6 +126,7 @@ final class PortfolioCoordinator {
     // Modo Demo aislado en memoria (v1.6.0 — nunca sobrescribe portfolio-store.json)
     var isDemoMode: Bool = false
     var showDemoConfirmationAlert: Bool = false
+    var showExitDemoDialog: Bool = false
     private var realDatabaseBackup: PortfolioDatabase?
     private var realProfileIDBackup: UUID?
     private var realGoalAmountBackup: Double?
@@ -152,7 +153,7 @@ final class PortfolioCoordinator {
     let updaterService = UpdaterService()
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.2"
     }
 
     private var repository: LocalPortfolioRepository
@@ -310,26 +311,157 @@ final class PortfolioCoordinator {
         statusMessage = L10n.format(.demoStatusLoadedFmt, arguments: [bundle.database.transacciones.count], lang: activeLang)
     }
 
-    /// Sale del modo Demo y restaura intacta la cartera real del usuario.
-    func salirModoDemo() {
-        guard isDemoMode else { return }
-        let restoredDB = realDatabaseBackup ?? repository.load()
-        let restoredProfileID = realProfileIDBackup ?? restoredDB.perfiles.first?.id
-        let restoredGoalAmt = realGoalAmountBackup ?? UserDefaults.standard.double(forKey: Self.portfolioGoalAmountKey)
-        let restoredGoalName = realGoalNameBackup ?? (UserDefaults.standard.string(forKey: Self.portfolioGoalNameKey) ?? "")
+    /// Indica si el perfil activo es el perfil Demo (ya sea en memoria o conservado en el selector).
+    var isActiveProfileDemo: Bool {
+        guard let active = activeProfile else { return false }
+        return ProfileManager.isDemoProfile(active)
+    }
 
-        database = restoredDB
-        selectedProfileID = restoredProfileID
-        isDemoMode = false
-        portfolioGoalAmount = restoredGoalAmt
-        portfolioGoalName = restoredGoalName
-        realDatabaseBackup = nil
-        realProfileIDBackup = nil
-        realGoalAmountBackup = nil
-        realGoalNameBackup = nil
-        ultimaActualizacionPrecios = restoredDB.mapeos.compactMap(\.ultimaActualizacion).max()
-        errorMessage = nil
-        statusMessage = L10n.tr(.demoStatusExited, lang: activeLang)
+    /// Indica si actualmente se muestra un contexto Demo del que se puede salir (en memoria o con otro perfil real disponible).
+    var isShowingDemoBanner: Bool {
+        if isDemoMode { return true }
+        return isActiveProfileDemo && database.perfiles.contains { !ProfileManager.isDemoProfile($0) }
+    }
+
+    /// Permite eliminar perfiles únicamente si no estamos en modo Demo aislado y queda más de un perfil.
+    var canDeleteProfiles: Bool {
+        !isDemoMode && database.perfiles.count > 1
+    }
+
+    func numeroTransacciones(perfilID: UUID) -> Int {
+        ProfileManager.transactionCount(for: perfilID, in: database)
+    }
+
+    /// Solicita salir del modo Demo: si hay perfil(es) real(es), muestra diálogo ofreciendo
+    /// eliminar automáticamente el perfil Demo o conservarlo en el selector.
+    func solicitarSalirModoDemo() {
+        if isDemoMode {
+            let hasRealProfile = (realDatabaseBackup?.perfiles.contains { !ProfileManager.isDemoProfile($0) } ?? false)
+            if hasRealProfile {
+                showExitDemoDialog = true
+            } else {
+                salirModoDemo(eliminarPerfilDemo: true)
+            }
+            return
+        }
+
+        if let active = activeProfile,
+           ProfileManager.isDemoProfile(active),
+           database.perfiles.contains(where: { !ProfileManager.isDemoProfile($0) }) {
+            showExitDemoDialog = true
+        }
+    }
+
+    /// Sale del modo Demo y restaura intacta la cartera real del usuario.
+    /// Si `eliminarPerfilDemo == true`, elimina cualquier perfil Demo persistido para mantener limpio el selector.
+    /// Si `eliminarPerfilDemo == false`, conserva `Demo Portfolio` en el selector volviendo al perfil real.
+    func salirModoDemo(eliminarPerfilDemo: Bool = true) {
+        showExitDemoDialog = false
+
+        if isDemoMode {
+            let demoSnapshot = database
+            var restoredDB = realDatabaseBackup ?? repository.load()
+            let restoredProfileID = realProfileIDBackup ?? restoredDB.perfiles.first(where: { !ProfileManager.isDemoProfile($0) })?.id ?? restoredDB.perfiles.first?.id
+            let restoredGoalAmt = realGoalAmountBackup ?? UserDefaults.standard.double(forKey: Self.portfolioGoalAmountKey)
+            let restoredGoalName = realGoalNameBackup ?? (UserDefaults.standard.string(forKey: Self.portfolioGoalNameKey) ?? "")
+
+            var shouldPersist = false
+
+            if eliminarPerfilDemo {
+                // Limpiar cualquier perfil Demo que hubiera quedado persistido previamente
+                let demoIDs = restoredDB.perfiles.filter(ProfileManager.isDemoProfile).map(\.id)
+                for demoID in demoIDs {
+                    let result = ProfileManager.deleteProfile(id: demoID, in: &restoredDB, allowDeletingLast: true)
+                    if case .deleted = result {
+                        shouldPersist = true
+                    }
+                }
+            } else if let demoPerfil = demoSnapshot.perfiles.first {
+                // Conservar el perfil Demo en el selector sin sobrescribir perfiles ni cotizaciones reales
+                let existingDemoIDs = restoredDB.perfiles.filter(ProfileManager.isDemoProfile).map(\.id)
+                for demoID in existingDemoIDs {
+                    ProfileManager.deleteProfile(id: demoID, in: &restoredDB, allowDeletingLast: true)
+                }
+
+                restoredDB.perfiles.append(demoPerfil)
+                let existingHashes = Set(restoredDB.transacciones.map(\.hashUnico))
+                for tx in demoSnapshot.transacciones where tx.perfilID == demoPerfil.id && !existingHashes.contains(tx.hashUnico) {
+                    restoredDB.transacciones.append(tx)
+                }
+                restoredDB.objetivosRebalanceo.append(contentsOf: demoSnapshot.objetivosRebalanceo.filter { $0.perfilID == demoPerfil.id })
+                restoredDB.ajustesCoste.append(contentsOf: demoSnapshot.ajustesCoste.filter { $0.perfilID == demoPerfil.id })
+                restoredDB.notasActivos.append(contentsOf: demoSnapshot.notasActivos.filter { $0.perfilID == demoPerfil.id })
+
+                let existingMapSymbols = Set(restoredDB.mapeos.map { $0.simbolo.uppercased() })
+                for m in demoSnapshot.mapeos where !existingMapSymbols.contains(m.simbolo.uppercased()) {
+                    restoredDB.mapeos.append(m)
+                }
+                shouldPersist = true
+            }
+
+            database = restoredDB
+            isDemoMode = false
+            if let preferred = restoredProfileID, restoredDB.perfiles.contains(where: { $0.id == preferred }) {
+                selectedProfileID = preferred
+            } else {
+                selectedProfileID = restoredDB.perfiles.first(where: { !ProfileManager.isDemoProfile($0) })?.id ?? restoredDB.perfiles.first?.id
+            }
+            portfolioGoalAmount = restoredGoalAmt
+            portfolioGoalName = restoredGoalName
+            realDatabaseBackup = nil
+            realProfileIDBackup = nil
+            realGoalAmountBackup = nil
+            realGoalNameBackup = nil
+            ultimaActualizacionPrecios = restoredDB.mapeos.compactMap(\.ultimaActualizacion).max()
+            if shouldPersist {
+                persist()
+            }
+            errorMessage = nil
+            statusMessage = L10n.tr(eliminarPerfilDemo ? .demoStatusExitedDeleted : .demoStatusExitedKept, lang: activeLang)
+            return
+        }
+
+        // Caso B: el usuario tenía `Demo Portfolio` conservado en el selector y pulsa "Salir del modo Demo"
+        guard let active = activeProfile, ProfileManager.isDemoProfile(active) else { return }
+        guard let realTarget = perfiles.first(where: { !ProfileManager.isDemoProfile($0) }) else { return }
+
+        if eliminarPerfilDemo {
+            let result = ProfileManager.deleteProfile(id: active.id, in: &database, allowDeletingLast: false)
+            selectedProfileID = realTarget.id
+            ultimaActualizacionPrecios = database.mapeos.compactMap(\.ultimaActualizacion).max()
+            if case .deleted = result {
+                persist()
+                errorMessage = nil
+                statusMessage = L10n.tr(.demoStatusExitedDeleted, lang: activeLang)
+            }
+        } else {
+            selectedProfileID = realTarget.id
+            errorMessage = nil
+            statusMessage = L10n.tr(.demoStatusExitedKept, lang: activeLang)
+        }
+    }
+
+    /// Elimina un perfil concreto junto con todas sus transacciones, notas, ajustes de coste,
+    /// objetivos de rebalanceo y caché huérfana. Impide borrar el último perfil existente.
+    @discardableResult
+    func eliminarPerfil(id: UUID) -> ProfileDeletionResult {
+        guard !isDemoMode else { return .cannotDeleteLastProfile }
+        let result = ProfileManager.deleteProfile(id: id, in: &database, allowDeletingLast: false)
+        switch result {
+        case .deleted(let profileName, let removedTxs, _, _):
+            if selectedProfileID == id || !database.perfiles.contains(where: { $0.id == selectedProfileID }) {
+                selectedProfileID = perfiles.first?.id
+            }
+            ultimaActualizacionPrecios = database.mapeos.compactMap(\.ultimaActualizacion).max()
+            persist()
+            errorMessage = nil
+            statusMessage = L10n.format(.profileStatusDeletedFmt, arguments: [profileName, removedTxs], lang: activeLang)
+        case .cannotDeleteLastProfile:
+            errorMessage = L10n.tr(.profileCannotDeleteLastHint, lang: activeLang)
+        case .notFound:
+            break
+        }
+        return result
     }
 
     // MARK: - Notas / Diario de inversión por activo (v1.6.0)

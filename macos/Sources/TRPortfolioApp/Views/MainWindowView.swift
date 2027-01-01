@@ -7,6 +7,7 @@ struct MainWindowView: View {
     @Environment(LocalizationManager.self) private var l10n
 
     @ViewState private var showingCreateProfile = false
+    @ViewState private var profilePendingDeletion: Perfil?
     @ViewState private var isDropTargeted = false
     @ViewState private var backupExportDoc: PortfolioBackupDocument?
 
@@ -54,7 +55,7 @@ struct MainWindowView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .trDetailGlassBackdrop()
             .safeAreaInset(edge: .top, spacing: 0) {
-                if coordinator.isDemoMode {
+                if coordinator.isShowingDemoBanner {
                     demoModeBanner
                 }
             }
@@ -129,9 +130,9 @@ struct MainWindowView: View {
                         Label(l10n.t(.menuCommandPalette), systemImage: "command")
                     }
 
-                    if coordinator.isDemoMode {
+                    if coordinator.isShowingDemoBanner {
                         Button {
-                            coordinator.salirModoDemo()
+                            coordinator.solicitarSalirModoDemo()
                         } label: {
                             Label(l10n.t(.menuExitDemo), systemImage: "rectangle.portrait.and.arrow.right")
                         }
@@ -286,6 +287,38 @@ struct MainWindowView: View {
         } message: {
             Text(l10n.t(.demoConfirmMessage))
         }
+        .alert(
+            l10n.t(.demoExitConfirmTitle),
+            isPresented: $bindableCoordinator.showExitDemoDialog
+        ) {
+            Button(l10n.t(.demoExitAndDeleteButton), role: .destructive) {
+                coordinator.salirModoDemo(eliminarPerfilDemo: true)
+            }
+            Button(l10n.t(.demoExitKeepButton)) {
+                coordinator.salirModoDemo(eliminarPerfilDemo: false)
+            }
+            Button(l10n.t(.commonCancel), role: .cancel) {}
+        } message: {
+            Text(l10n.t(.demoExitConfirmMessage))
+        }
+        .alert(
+            profilePendingDeletion.map { l10n.t(.profileDeleteConfirmTitleFmt, $0.nombre) } ?? "",
+            isPresented: Binding(
+                get: { profilePendingDeletion != nil },
+                set: { if !$0 { profilePendingDeletion = nil } }
+            ),
+            presenting: profilePendingDeletion
+        ) { perfil in
+            Button(l10n.t(.commonCancel), role: .cancel) {
+                profilePendingDeletion = nil
+            }
+            Button(l10n.t(.profileDeleteButton), role: .destructive) {
+                coordinator.eliminarPerfil(id: perfil.id)
+                profilePendingDeletion = nil
+            }
+        } message: { perfil in
+            Text(l10n.t(.profileDeleteConfirmMessageFmt, coordinator.numeroTransacciones(perfilID: perfil.id)))
+        }
         .task {
             await coordinator.triggerAutoRefreshIfNeeded()
         }
@@ -352,10 +385,28 @@ struct MainWindowView: View {
             if !coordinator.perfiles.isEmpty {
                 Divider()
             }
-            Button {
-                showingCreateProfile = true
-            } label: {
-                Label(l10n.t(.toolbarNewProfile), systemImage: "plus")
+            if coordinator.isDemoMode {
+                Button {
+                    coordinator.solicitarSalirModoDemo()
+                } label: {
+                    Label(l10n.t(.menuExitDemo), systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            } else {
+                Button {
+                    showingCreateProfile = true
+                } label: {
+                    Label(l10n.t(.toolbarNewProfile), systemImage: "plus")
+                }
+
+                if let active = activeProfile {
+                    Divider()
+                    Button(role: .destructive) {
+                        profilePendingDeletion = active
+                    } label: {
+                        Label(l10n.t(.toolbarDeleteProfileFmt, active.nombre), systemImage: "trash")
+                    }
+                    .disabled(!coordinator.canDeleteProfiles)
+                }
             }
         } label: {
             Label(activeProfile?.nombre ?? l10n.t(.toolbarCreateProfile), systemImage: "person.crop.circle")
@@ -403,7 +454,7 @@ struct MainWindowView: View {
                     .foregroundStyle(TRTheme.emerald)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(l10n.t(.demoBannerTitleFmt, coordinator.database.transacciones.count))
+                    Text(l10n.t(.demoBannerTitleFmt, activeProfile.map { coordinator.numeroTransacciones(perfilID: $0.id) } ?? coordinator.database.transacciones.count))
                         .font(.caption.weight(.semibold))
                     Text(l10n.t(.demoBannerSubtitle))
                         .font(.caption2)
@@ -414,7 +465,7 @@ struct MainWindowView: View {
             Spacer()
 
             Button {
-                coordinator.salirModoDemo()
+                coordinator.solicitarSalirModoDemo()
             } label: {
                 Text(l10n.t(.demoExitButton))
                     .font(.caption.weight(.semibold))

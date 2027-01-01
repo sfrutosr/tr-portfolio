@@ -4,6 +4,19 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.6.2] — 2027-01-01
+
+### Añadido y mejorado
+- **Gestión y eliminación segura de perfiles (`ProfileManager` + UI nativa):**
+  - Nueva tarjeta **Perfiles** en **Ajustes → General (`⌘,`)** con listado de perfiles, contador de operaciones, cambio rápido (**Usar**), creación y botón de **Eliminar perfil** con diálogo de confirmación explícito.
+  - Opción **Eliminar perfil «…»** añadida también al selector de perfiles de la toolbar superior.
+  - **Protección del último perfil:** se impide borrar el único perfil existente para no dejar la app sin estado válido.
+  - **Limpieza completa al eliminar un perfil:** borra sus transacciones, notas por activo, ajustes manuales de coste, objetivos de rebalanceo y cualquier caché/clasificación/alerta huérfana no usada por otros perfiles (conservando activos compartidos y *benchmarks*).
+  - **Salida limpia del modo Demo:** al pulsar **Salir del modo Demo** (desde el banner, menú Archivo, toolbar, Ajustes o `⌘K`), permite volver al perfil real eligiendo entre **eliminar automáticamente el perfil Demo** para mantener limpio el selector o **conservarlo en el selector**.
+  - Todas las cadenas añadidas en `L10n` (`ES`/`EN`) y cubiertas con tests unitarios (`Phase9V160Tests`).
+
+---
+
 ## [1.6.1] — 2027-01-01
 
 ### Añadido y corregido

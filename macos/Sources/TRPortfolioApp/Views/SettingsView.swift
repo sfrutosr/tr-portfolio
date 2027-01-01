@@ -9,6 +9,8 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @ViewState private var showingFolderImporter = false
+    @ViewState private var showingCreateProfile = false
+    @ViewState private var profilePendingDeletion: Perfil?
     @ViewState private var localFeedback: String?
     @ViewState private var isErrorFeedback = false
 
@@ -63,6 +65,29 @@ struct SettingsView: View {
                 isErrorFeedback = true
             }
         }
+        .sheet(isPresented: $showingCreateProfile) {
+            CreateProfileSheet { nombre in
+                _ = coordinator.crearPerfil(nombre: nombre)
+            }
+        }
+        .alert(
+            profilePendingDeletion.map { l10n.t(.profileDeleteConfirmTitleFmt, $0.nombre) } ?? "",
+            isPresented: Binding(
+                get: { profilePendingDeletion != nil },
+                set: { if !$0 { profilePendingDeletion = nil } }
+            ),
+            presenting: profilePendingDeletion
+        ) { perfil in
+            Button(l10n.t(.commonCancel), role: .cancel) {
+                profilePendingDeletion = nil
+            }
+            Button(l10n.t(.profileDeleteButton), role: .destructive) {
+                coordinator.eliminarPerfil(id: perfil.id)
+                profilePendingDeletion = nil
+            }
+        } message: { perfil in
+            Text(l10n.t(.profileDeleteConfirmMessageFmt, coordinator.numeroTransacciones(perfilID: perfil.id)))
+        }
     }
 
     // MARK: - Pestaña 1: General, Idioma y Actualizaciones
@@ -96,6 +121,110 @@ struct SettingsView: View {
                         Text(l10n.t(.settingsLanguageHint))
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    }
+                    .padding(14)
+                    .trCard(cornerRadius: 12, thin: true)
+                }
+
+                // Gestión de perfiles (seleccionar, crear y eliminar de forma segura)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label(l10n.t(.settingsProfilesSection), systemImage: "person.2")
+                            .font(.headline)
+                        Spacer()
+                        if !coordinator.isDemoMode {
+                            Button {
+                                showingCreateProfile = true
+                            } label: {
+                                Label(l10n.t(.toolbarNewProfile), systemImage: "plus")
+                                    .font(.caption.weight(.medium))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        if coordinator.isDemoMode {
+                            HStack(spacing: 10) {
+                                Image(systemName: "sparkles.rectangle.stack")
+                                    .foregroundStyle(TRTheme.emerald)
+                                Text(l10n.t(.settingsProfilesDemoNotice))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button(l10n.t(.demoExitButton)) {
+                                    coordinator.solicitarSalirModoDemo()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        } else {
+                            ForEach(Array(coordinator.perfiles.enumerated()), id: \.element.id) { idx, perfil in
+                                if idx > 0 {
+                                    Divider().opacity(TRTheme.subtleDividerOpacity)
+                                }
+                                let isSelected = perfil.id == coordinator.activeProfile?.id
+                                let txCount = coordinator.numeroTransacciones(perfilID: perfil.id)
+                                let isDemoProfile = ProfileManager.isDemoProfile(perfil)
+
+                                HStack(spacing: 10) {
+                                    Image(systemName: isDemoProfile ? "sparkles.rectangle.stack" : "person.crop.circle")
+                                        .font(.title3)
+                                        .foregroundStyle(isSelected ? TRTheme.emerald : .secondary)
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Text(perfil.nombre)
+                                                .font(.body.weight(isSelected ? .semibold : .regular))
+                                            if isSelected {
+                                                TRBadgePill(text: l10n.t(.settingsProfilesActiveBadge), color: TRTheme.emerald)
+                                            }
+                                            if isDemoProfile {
+                                                TRBadgePill(text: "Demo", color: .orange)
+                                            }
+                                        }
+                                        Text(l10n.t(.settingsProfilesTxCountFmt, txCount))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .monospacedDigit()
+                                    }
+
+                                    Spacer()
+
+                                    if !isSelected {
+                                        Button {
+                                            coordinator.selectedProfileID = perfil.id
+                                        } label: {
+                                            Text(l10n.t(.settingsProfilesSwitchButton))
+                                                .font(.caption)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                    }
+
+                                    Button(role: .destructive) {
+                                        profilePendingDeletion = perfil
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .foregroundStyle(coordinator.canDeleteProfiles ? Color.red : Color.secondary.opacity(0.45))
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .disabled(!coordinator.canDeleteProfiles)
+                                    .help(coordinator.canDeleteProfiles
+                                          ? l10n.t(.toolbarDeleteProfileFmt, perfil.nombre)
+                                          : l10n.t(.profileCannotDeleteLastHint))
+                                }
+                                .padding(.vertical, 2)
+                            }
+
+                            if !coordinator.canDeleteProfiles && !coordinator.perfiles.isEmpty {
+                                Text(l10n.t(.profileCannotDeleteLastHint))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 2)
+                            }
+                        }
                     }
                     .padding(14)
                     .trCard(cornerRadius: 12, thin: true)

@@ -206,4 +206,129 @@ struct Phase9V160Tests {
                 == .manualInstallRequired(reason: "app_translocation")
         )
     }
+
+    @Test("ProfileManager impide borrar el único perfil y limpia transacciones, notas y caché huérfana al borrar un perfil")
+    func profileDeletionAndOrphanCleanup() {
+        let realPerfil = Perfil(nombre: "Personal")
+        let demoPerfil = Perfil(id: DemoPortfolioGenerator.demoProfileUUID, nombre: "Demo Portfolio")
+
+        #expect(!ProfileManager.isDemoProfile(realPerfil))
+        #expect(ProfileManager.isDemoProfile(demoPerfil))
+        #expect(ProfileManager.isDemoProfile(Perfil(nombre: "  demo portfolio  ")))
+
+        let sampleDate = Date(timeIntervalSince1970: 1_768_435_200)
+
+        // 1. Con un único perfil, deleteProfile debe rechazar el borrado sin alterar nada
+        var singleDB = PortfolioDatabase(
+            perfiles: [realPerfil],
+            transacciones: [
+                Transaccion(
+                    hashUnico: "tx-real-1",
+                    perfilID: realPerfil.id,
+                    fecha: sampleDate,
+                    fechaISO: "2026-01-15",
+                    tipo: .buy,
+                    simbolo: "IE00B5BMR087",
+                    nombre: "Core S&P 500",
+                    shares: 1,
+                    price: 500,
+                    amount: -500,
+                    fee: 1
+                )
+            ]
+        )
+        let denied = ProfileManager.deleteProfile(id: realPerfil.id, in: &singleDB)
+        #expect(denied == .cannotDeleteLastProfile)
+        #expect(singleDB.perfiles.count == 1)
+        #expect(singleDB.transacciones.count == 1)
+
+        // 2. Con dos perfiles, al borrar Demo Portfolio se eliminan sus datos y activos huérfanos,
+        //    pero se conservan los activos compartidos (IE00B5BMR087) y los benchmarks (__BENCH_*).
+        var multiDB = PortfolioDatabase(
+            perfiles: [realPerfil, demoPerfil],
+            transacciones: [
+                Transaccion(
+                    hashUnico: "tx-multi-real-1",
+                    perfilID: realPerfil.id,
+                    fecha: sampleDate,
+                    fechaISO: "2026-01-15",
+                    tipo: .buy,
+                    simbolo: "IE00B5BMR087",
+                    nombre: "Core S&P 500",
+                    shares: 2,
+                    price: 500,
+                    amount: -1000,
+                    fee: 1
+                ),
+                Transaccion(
+                    hashUnico: "tx-multi-demo-1",
+                    perfilID: demoPerfil.id,
+                    fecha: sampleDate,
+                    fechaISO: "2025-02-10",
+                    tipo: .buy,
+                    simbolo: "IE00B5BMR087",
+                    nombre: "Core S&P 500",
+                    shares: 1,
+                    price: 480,
+                    amount: -480,
+                    fee: 1
+                ),
+                Transaccion(
+                    hashUnico: "tx-multi-demo-2",
+                    perfilID: demoPerfil.id,
+                    fecha: sampleDate,
+                    fechaISO: "2025-03-10",
+                    tipo: .buy,
+                    simbolo: "US67066G1040",
+                    nombre: "NVIDIA",
+                    shares: 3,
+                    price: 110,
+                    amount: -330,
+                    fee: 1
+                )
+            ],
+            mapeos: [
+                ActivoMapeo(simbolo: "IE00B5BMR087", tickerYahoo: "SXR8.DE", nombre: "Core S&P 500", ultimoPrecio: 550),
+                ActivoMapeo(simbolo: "US67066G1040", tickerYahoo: "NVDA", nombre: "NVIDIA", ultimoPrecio: 130),
+                ActivoMapeo(simbolo: "__BENCH_SP500", tickerYahoo: "SXR8.DE", bolsa: "BENCHMARK", nombre: "S&P 500", ultimoPrecio: 550)
+            ],
+            ajustesCoste: [
+                AjusteCosteManual(perfilID: demoPerfil.id, simbolo: "US67066G1040", modo: .capitalTotal, importeEur: 300),
+                AjusteCosteManual(perfilID: realPerfil.id, simbolo: "IE00B5BMR087", modo: .capitalTotal, importeEur: 990)
+            ],
+            objetivosRebalanceo: [
+                ObjetivoRebalanceo(perfilID: demoPerfil.id, simbolo: "US67066G1040", porcentajeObjetivo: 20),
+                ObjetivoRebalanceo(perfilID: realPerfil.id, simbolo: "IE00B5BMR087", porcentajeObjetivo: 100)
+            ],
+            clasificacionesActivos: [
+                ClasificacionActivoOverride(simbolo: "IE00B5BMR087", tipo: .etf),
+                ClasificacionActivoOverride(simbolo: "US67066G1040", tipo: .acciones)
+            ],
+            alertasPrecio: [
+                AlertaPrecio(simbolo: "IE00B5BMR087", nombreActivo: "Core S&P 500", condicion: .porDebajo, precioObjetivoEur: 450),
+                AlertaPrecio(simbolo: "US67066G1040", nombreActivo: "NVIDIA", condicion: .porEncima, precioObjetivoEur: 150)
+            ],
+            notasActivos: [
+                NotaActivo(perfilID: demoPerfil.id, simbolo: "US67066G1040", texto: "Nota demo"),
+                NotaActivo(perfilID: realPerfil.id, simbolo: "IE00B5BMR087", texto: "Nota real")
+            ]
+        )
+
+        #expect(ProfileManager.transactionCount(for: demoPerfil.id, in: multiDB) == 2)
+        let deleted = ProfileManager.deleteProfile(id: demoPerfil.id, in: &multiDB)
+        #expect(deleted == .deleted(
+            profileName: "Demo Portfolio",
+            removedTransactions: 2,
+            removedNotes: 1,
+            removedOrphanedMappings: 1
+        ))
+        #expect(multiDB.perfiles.map { $0.id } == [realPerfil.id])
+        #expect(multiDB.transacciones.count == 1)
+        #expect(multiDB.ajustesCoste.map { $0.perfilID } == [realPerfil.id])
+        #expect(multiDB.objetivosRebalanceo.map { $0.perfilID } == [realPerfil.id])
+        #expect(multiDB.notasActivos.map { $0.perfilID } == [realPerfil.id])
+        #expect(Set(multiDB.mapeos.map { $0.simbolo }) == Set(["IE00B5BMR087", "__BENCH_SP500"]))
+        #expect(multiDB.clasificacionesActivos.map { $0.simbolo } == ["IE00B5BMR087"])
+        #expect(multiDB.alertasPrecio.map { $0.simbolo } == ["IE00B5BMR087"])
+    }
 }

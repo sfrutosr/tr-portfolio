@@ -71,9 +71,9 @@ struct TRPortfolioApp: App {
                 .keyboardShortcut("i", modifiers: [.command])
                 .disabled(coordinator.activeProfile == nil || coordinator.isWorking || coordinator.isDemoMode)
 
-                if coordinator.isDemoMode {
+                if coordinator.isShowingDemoBanner {
                     Button(localization.t(.menuExitDemo)) {
-                        coordinator.salirModoDemo()
+                        coordinator.solicitarSalirModoDemo()
                     }
                 } else {
                     Button(localization.t(.menuLoadDemo)) {

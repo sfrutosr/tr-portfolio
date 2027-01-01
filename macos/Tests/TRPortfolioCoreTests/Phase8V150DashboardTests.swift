@@ -146,4 +146,46 @@ struct Phase8V150DashboardTests {
         let byDaily = DashboardPositionsSortOption.sort([p1, p2], by: .dailyMove) { dailyMap[$0.simbolo] }
         #expect(byDaily.map(\.simbolo) == ["B", "A"])
     }
+
+    @Test("Simulador calcula ajuste por inflación (2,5 %), multiplicador y barra de proporción sin NaN")
+    func simulatorInflationMultiplierAndProportions() {
+        let nominal = SimulatorEngine.computeProjection(
+            initialCapital: 10_000,
+            monthlyContribution: 200,
+            annualRatePct: 7.0,
+            years: 20,
+            annualInflationPct: 0.0,
+            startYear: 2027
+        )
+        let real = SimulatorEngine.computeProjection(
+            initialCapital: 10_000,
+            monthlyContribution: 200,
+            annualRatePct: 7.0,
+            years: 20,
+            annualInflationPct: 2.5,
+            startYear: 2027
+        )
+
+        #expect(nominal.inflationAdjusted == false)
+        #expect(real.inflationAdjusted == true)
+        #expect(real.finalValue < nominal.finalValue)
+        #expect(abs(real.finalNominalValue - nominal.finalValue) < 0.05)
+        #expect(nominal.wealthMultiplier > 2.0)
+        #expect(real.wealthMultiplier > 1.0 && real.wealthMultiplier < nominal.wealthMultiplier)
+        #expect(abs((real.contributedSharePct + real.compoundSharePct) - 100.0) < 0.05)
+
+        // Sin capital inicial ni aportaciones (evitar división por cero)
+        let empty = SimulatorEngine.computeProjection(
+            initialCapital: 0,
+            monthlyContribution: 0,
+            annualRatePct: 7.0,
+            years: 10,
+            annualInflationPct: 2.5,
+            startYear: 2027
+        )
+        #expect(empty.wealthMultiplier == 0)
+        #expect(empty.contributedSharePct == 0)
+        #expect(empty.compoundSharePct == 0)
+        #expect(empty.finalValue.isFinite)
+    }
 }

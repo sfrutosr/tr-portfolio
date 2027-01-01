@@ -37,12 +37,15 @@ struct MainWindowView: View {
                 }
             }
             .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .background(
+                VisualEffectView(material: .sidebar, blendingMode: .behindWindow)
+                    .ignoresSafeArea()
+            )
             .navigationSplitViewColumnWidth(min: 195, ideal: 220, max: 255)
         } detail: {
             ZStack {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .opacity(0.35)
+                VisualEffectView(material: .underWindowBackground, blendingMode: .behindWindow)
                     .ignoresSafeArea()
 
                 if let perfil = activeProfile {

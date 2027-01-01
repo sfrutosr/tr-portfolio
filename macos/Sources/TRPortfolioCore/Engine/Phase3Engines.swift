@@ -390,6 +390,7 @@ public struct SimulatorPoint: Identifiable, Sendable {
     public var id: Int { yearIndex }
     public let calendarYear: Int
     public let valorProyectado: Double
+    public let valorNominal: Double
     public let capitalAportado: Double
     public let beneficioCompuesto: Double
 }
@@ -398,9 +399,15 @@ public struct SimulatorProjection: Sendable {
     public let horizon: Int
     public let points: [SimulatorPoint]
     public let finalValue: Double
+    public let finalNominalValue: Double
     public let finalContributed: Double
     public let compoundGain: Double
     public let compoundGainPct: Double
+    public let wealthMultiplier: Double
+    public let contributedSharePct: Double
+    public let compoundSharePct: Double
+    public let inflationAdjusted: Bool
+    public let annualInflationPct: Double
 }
 
 public enum SimulatorEngine {
@@ -488,41 +495,54 @@ public enum SimulatorEngine {
         monthlyContribution: Double,
         annualRatePct: Double,
         years: Int,
+        annualInflationPct: Double = 0.0,
         startYear: Int = Calendar.current.component(.year, from: Date())
     ) -> SimulatorProjection {
         let startVal = max(0, initialCapital.isFinite ? initialCapital : 0)
         let monthly = max(0, monthlyContribution.isFinite ? monthlyContribution : 0)
         let ratePct = min(100, max(-50, annualRatePct.isFinite ? annualRatePct : 0))
+        let inflPct = min(25, max(0, annualInflationPct.isFinite ? annualInflationPct : 0))
         let horizon = min(60, max(1, years))
 
-        let annualRate = ratePct / 100.0
-        let monthlyRate = annualRate <= -1.0 ? -1.0 : (pow(1.0 + annualRate, 1.0 / 12.0) - 1.0)
+        let nominalAnnual = ratePct / 100.0
+        let inflationAnnual = inflPct / 100.0
+        let effectiveAnnual = inflationAnnual > 0
+            ? ((1.0 + nominalAnnual) / (1.0 + inflationAnnual) - 1.0)
+            : nominalAnnual
+
+        let nominalMonthlyRate = nominalAnnual <= -1.0 ? -1.0 : (pow(1.0 + nominalAnnual, 1.0 / 12.0) - 1.0)
+        let effectiveMonthlyRate = effectiveAnnual <= -1.0 ? -1.0 : (pow(1.0 + effectiveAnnual, 1.0 / 12.0) - 1.0)
 
         var points: [SimulatorPoint] = [
             SimulatorPoint(
                 yearIndex: 0,
                 calendarYear: startYear,
                 valorProyectado: round2(startVal),
+                valorNominal: round2(startVal),
                 capitalAportado: round2(startVal),
                 beneficioCompuesto: 0
             )
         ]
 
         var balance = startVal
+        var nominalBalance = startVal
         var contributed = startVal
 
         for y in 1...horizon {
             for _ in 0..<12 {
-                balance = max(0, balance * (1.0 + monthlyRate) + monthly)
+                balance = max(0, balance * (1.0 + effectiveMonthlyRate) + monthly)
+                nominalBalance = max(0, nominalBalance * (1.0 + nominalMonthlyRate) + monthly)
                 contributed += monthly
             }
             let v = round2(balance)
+            let vNom = round2(nominalBalance)
             let c = round2(contributed)
             points.append(
                 SimulatorPoint(
                     yearIndex: y,
                     calendarYear: startYear + y,
                     valorProyectado: v,
+                    valorNominal: vNom,
                     capitalAportado: c,
                     beneficioCompuesto: round2(v - c)
                 )
@@ -531,14 +551,32 @@ public enum SimulatorEngine {
 
         let last = points.last!
         let gainPct = last.capitalAportado > 0 ? round2((last.beneficioCompuesto / last.capitalAportado) * 100.0) : 0
+        let multiplier = last.capitalAportado > 0 ? round2(last.valorProyectado / last.capitalAportado) : 0
+
+        let contributedShare: Double
+        let compoundShare: Double
+        if last.valorProyectado > 0 && last.beneficioCompuesto > 0 {
+            let rawContrib = min(100.0, max(0.0, (last.capitalAportado / last.valorProyectado) * 100.0))
+            contributedShare = round2(rawContrib)
+            compoundShare = round2(max(0.0, 100.0 - contributedShare))
+        } else {
+            contributedShare = last.capitalAportado > 0 ? 100.0 : 0.0
+            compoundShare = 0.0
+        }
 
         return SimulatorProjection(
             horizon: horizon,
             points: points,
             finalValue: last.valorProyectado,
+            finalNominalValue: last.valorNominal,
             finalContributed: last.capitalAportado,
             compoundGain: last.beneficioCompuesto,
-            compoundGainPct: gainPct
+            compoundGainPct: gainPct,
+            wealthMultiplier: multiplier,
+            contributedSharePct: contributedShare,
+            compoundSharePct: compoundShare,
+            inflationAdjusted: inflPct > 0,
+            annualInflationPct: inflPct
         )
     }
 }

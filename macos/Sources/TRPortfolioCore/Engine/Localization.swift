@@ -546,6 +546,21 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case dashboardSortReturn
     case dashboardColDaily
     case dashboardLastSyncFmt
+
+    // Simulador rediseñado (inflación, multiplicador, proporción y gráfico)
+    case simulatorParametersTitle
+    case simulatorInflationToggle
+    case simulatorInflationSub
+    case simulatorRealFinalValue
+    case simulatorNominalCompareFmt
+    case simulatorLegendContributed
+    case simulatorLegendInterest
+    case simulatorLegendNominal
+    case simulatorTooltipColContributed
+    case simulatorTooltipColInterest
+    case simulatorTooltipColTotal
+    case simulatorTooltipColNominal
+    case simulatorInflationActiveDisclaimer
 }
 
 /// Diccionario centralizado bilingüe (Español / Inglés) en Swift puro.
@@ -1067,7 +1082,21 @@ public enum L10n {
         .dashboardSortDaily: "Movimiento diario",
         .dashboardSortReturn: "Rentabilidad",
         .dashboardColDaily: "1D",
-        .dashboardLastSyncFmt: "Última sincronización: %@"
+        .dashboardLastSyncFmt: "Última sincronización: %@",
+
+        .simulatorParametersTitle: "Parámetros de proyección",
+        .simulatorInflationToggle: "Ajustar a inflación (2,5 %)",
+        .simulatorInflationSub: "Muestra el poder adquisitivo en euros de hoy",
+        .simulatorRealFinalValue: "Valor real estimado (hoy)",
+        .simulatorNominalCompareFmt: "Nominal: %@",
+        .simulatorLegendContributed: "Capital aportado",
+        .simulatorLegendInterest: "Interés compuesto",
+        .simulatorLegendNominal: "Nominal",
+        .simulatorTooltipColContributed: "Aportado",
+        .simulatorTooltipColInterest: "Interés",
+        .simulatorTooltipColTotal: "Total",
+        .simulatorTooltipColNominal: "Nominal",
+        .simulatorInflationActiveDisclaimer: "Simulación ajustada a una inflación constante del 2,5 % anual (poder adquisitivo equivalente en euros de hoy). No incluye impuestos."
     ]
 
     // MARK: - English Table (EN)
@@ -1556,6 +1585,20 @@ public enum L10n {
         .dashboardSortDaily: "Daily move",
         .dashboardSortReturn: "Return",
         .dashboardColDaily: "1D",
-        .dashboardLastSyncFmt: "Last synced: %@"
+        .dashboardLastSyncFmt: "Last synced: %@",
+
+        .simulatorParametersTitle: "Projection Parameters",
+        .simulatorInflationToggle: "Adjust for inflation (2.5%)",
+        .simulatorInflationSub: "Shows purchasing power in today's euros",
+        .simulatorRealFinalValue: "Estimated Real Value (Today)",
+        .simulatorNominalCompareFmt: "Nominal: %@",
+        .simulatorLegendContributed: "Total Contributed",
+        .simulatorLegendInterest: "Compound Interest",
+        .simulatorLegendNominal: "Nominal",
+        .simulatorTooltipColContributed: "Contributed",
+        .simulatorTooltipColInterest: "Interest",
+        .simulatorTooltipColTotal: "Total",
+        .simulatorTooltipColNominal: "Nominal",
+        .simulatorInflationActiveDisclaimer: "Simulation adjusted for a constant 2.5% annual inflation rate (purchasing power in today's euros). Does not include taxes."
     ]
 }

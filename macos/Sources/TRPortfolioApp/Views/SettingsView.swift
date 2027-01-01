@@ -37,6 +37,10 @@ struct SettingsView: View {
                 }
         }
         .frame(width: 600, height: 560)
+        .background(
+            VisualEffectView(material: .underWindowBackground, blendingMode: .behindWindow)
+                .ignoresSafeArea()
+        )
         .onAppear {
             if !goalInitialized {
                 goalInitialized = true

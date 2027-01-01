@@ -42,6 +42,7 @@ struct TRPortfolioApp: App {
                 .environment(localization)
                 .environment(\.locale, localization.locale)
                 .frame(minWidth: 1080, minHeight: 700)
+                .trGlassWindow()
                 .onAppear {
                     let coord = coordinator
                     appDelegate.keepAliveWhenMenuBarActive = { [weak coord] in
@@ -131,6 +132,7 @@ struct TRPortfolioApp: App {
                 .environment(coordinator)
                 .environment(localization)
                 .environment(\.locale, activeLocale)
+                .trGlassWindow()
         }
     }
 }

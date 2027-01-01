@@ -4,6 +4,18 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.5.1] — 2027-01-01
+
+### Mejorado
+- **Transparencias reales de macOS (Glass / Vibrancy):** configurada translucidez real `behindWindow` en la ventana principal y Ajustes (`NSVisualEffectView` `.sidebar` / `.underWindowBackground` + `.containerBackground(.ultraThinMaterial, for: .window)` en macOS 15+) junto con tarjetas cristalinas de borde *hairline* en degradado (`14 pt`).
+- **Rediseño visual completo del Simulador (`SimuladorView`):**
+  - Nuevo control reutilizable **`ModernSlider`** (pista fina `4,5 pt`, relleno verde esmeralda `#10B981`, tirador circular y valor editable a la derecha con `monospacedDigit()`), sustituyendo sliders con *tick marks* y `Stepper`s.
+  - Selector de escenarios en cápsula animada (**Conservador 5 % | Moderado 7 % | Histórico**).
+  - Cabecera KPI con **Valor final estimado**, badge multiplicador (`×2,1`) y **barra horizontal de proporción** (**Capital aportado** vs **Interés compuesto**).
+  - Gráfico `Swift Charts` renovado diferenciando áreas de capital aportado (azul-grisáceo) e interés compuesto (esmeralda), *hover* interactivo con línea punteada y tooltip flotante, y nuevo toggle **"Ajustar a inflación (2,5 %)"** para comparar valor nominal frente a poder adquisitivo real.
+
+---
+
 ## [1.5.0] — 2026-12-31
 
 ### Añadido

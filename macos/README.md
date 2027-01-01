@@ -1,4 +1,4 @@
-# TR Portfolio — App nativa para macOS (v1.5.0)
+# TR Portfolio — App nativa para macOS (v1.5.1)
 
 Aplicación **100 % nativa para macOS 14+** escrita en **Swift, SwiftUI y Swift Charts**, sin dependencias externas, sin Python y sin servidores de terceros.
 
@@ -31,7 +31,7 @@ swift run TRPortfolioApp
 
 ---
 
-## Empaquetar como `.app` nativa (v1.5.0 Release)
+## Empaquetar como `.app` nativa (v1.5.1 Release)
 
 El script `build_app.sh` compila en modo `release`, ensambla el paquete `build/TR Portfolio.app` (con icono nativo `AppIcon.icns` y firma ad-hoc local) y genera un `.zip` listo para GitHub Releases:
 
@@ -42,11 +42,13 @@ cd macos
 
 Al terminar tendrás:
 - `macos/build/TR Portfolio.app` → arrástralo directamente a `/Applications` o ejecútalo con `open "build/TR Portfolio.app"`.
-- `macos/build/TR-Portfolio-v1.5.0-macOS.zip` → listo para subir a GitHub Releases.
+- `macos/build/TR-Portfolio-v1.5.1-macOS.zip` → listo para subir a GitHub Releases.
 
 ---
 
-## Novedades v1.5.0 y funcionalidades
+## Novedades v1.5.1 y funcionalidades
+
+- **Transparencias reales de macOS (Glass / Vibrancy) y Simulador rediseñado:** translucidez real `behindWindow` en ventana y barra lateral, tarjetas cristalinas con borde *hairline* en degradado, controles `ModernSlider`, barra de proporción capital vs interés compuesto, multiplicador de patrimonio y ajuste opcional a inflación (`2,5 %`).
 
 - **Dashboard todo-en-uno en `Resumen` (estilo Trefolio):** layout adaptativo en 2 columnas (≥ `980 pt`), tira superior opcional de mercado (`EUR/USD`, `BTC`, `Oro`, `S&P 500`, `Petróleo`), mini-tabla integrada de posiciones con buscador y ordenación rápida, tarjeta de **Objetivo de patrimonio** (*My Goal*), grid compacto `2×3` de KPIs (incluyendo **Dividendos YTD**) y gráfico Donut nativo (**`SectorMark`**) de **Asignación (`Tipo | Divisa`)**.
 - **Soporte bilingüe completo (Español / Inglés):** selector **Automático (Sistema) | Español | English** en **Ajustes (`⌘,`)** con aplicación instantánea en caliente en todas las vistas, gráficos, exportación PDF/CSV, notificaciones locales y `MenuBarExtra`.

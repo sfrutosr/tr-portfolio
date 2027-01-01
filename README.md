@@ -5,18 +5,18 @@
 Proyecto Open Source **100 % local y privado** (sin backend ni servidores externos) para gestionar, visualizar y analizar carteras de inversión familiares a partir de los archivos CSV exportados de **Trade Republic**.
 
 Incluye dos ediciones dentro del mismo repositorio:
-1. **App nativa para macOS v1.5.0 (`macos/`):** escrita en **Swift, SwiftUI y Swift Charts** (macOS 14+), sin dependencias de Python ni servidores.
+1. **App nativa para macOS v1.5.1 (`macos/`):** escrita en **Swift, SwiftUI y Swift Charts** (macOS 14+), sin dependencias de Python ni servidores.
 2. **Dashboard web local (`index.html`):** HTML, CSS y JavaScript puro con Chart.js que funciona directamente abriendo el archivo vía `file://`.
 
 Todos tus datos permanecen únicamente en tu propio equipo. Ninguna operación, saldo o archivo CSV se envía nunca a ningún servidor.
 
 ---
 
-## App nativa para macOS — v1.5.0 (`macos/`)
+## App nativa para macOS — v1.5.1 (`macos/`)
 
-Disponible en su **versión 1.5.0** con un nuevo **Dashboard todo-en-uno de 2 columnas estilo Trefolio**, soporte **bilingüe completo (Español / Inglés)** e integración estética nativa de macOS (transparencias/vibrancy, barra de herramientas unificada, icono nativo `AppIcon.icns`, notificaciones locales y widget `MenuBarExtra`), lista para compilar y empaquetar como `.app` sin necesidad de instalar Xcode completo (basta con los Command Line Tools de Apple: `xcode-select --install`).
+Disponible en su **versión 1.5.1** con **transparencias reales de macOS (glass/vibrancy)**, un **Dashboard todo-en-uno de 2 columnas estilo Trefolio**, **Simulador a 60 años rediseñado con ajuste a inflación (2,5 %)**, soporte **bilingüe completo (Español / Inglés)**, icono nativo `AppIcon.icns`, notificaciones locales y widget `MenuBarExtra`, lista para compilar y empaquetar como `.app` sin necesidad de instalar Xcode completo (basta con los Command Line Tools de Apple: `xcode-select --install`).
 
-### Funcionalidades de la app macOS v1.5.0
+### Funcionalidades de la app macOS v1.5.1
 - **Nuevo Dashboard todo-en-uno en `Resumen` (estilo Trefolio):**
   - **Tira superior de mercado opcional (Market Ticker):** muestra `EUR/USD`, `BTC`, `Oro`, `S&P 500` y `Petróleo` con precio y variación diaria `%` en verde/rojo (activable/desactivable desde **Ajustes `⌘,`**).
   - **Layout adaptativo en 2 columnas asimétricas (≥ `980 pt`):** gráfico principal (`Valor | Rendimiento`, rangos `1D`–`Todo`, comparativa contra *benchmark* y timestamp de sincronización) + **mini-tabla integrada de posiciones** con búsqueda rápida, ordenación compacta (*Peso*, *Movimiento diario*, *Rentabilidad*) y acceso directo a la ficha de cada activo.
@@ -37,7 +37,7 @@ Disponible en su **versión 1.5.0** con un nuevo **Dashboard todo-en-uno de 2 co
 - **Modo Privacidad (`⌘P`), atajos nativos y comprobador de actualizaciones:** botón de ojo en la barra superior para enmascarar todos los importes en `•••• €` manteniendo visibles `%` y formas de las gráficas; navegación instantánea con `⌘1`–`⌘6`, `⌘I` (Importar CSV), `⌘R` (Actualizar precios), `⌘F` (Buscar), `⌘,` (Ajustes), `⇧⌘E` (Exportar backup) y **TR Portfolio → Buscar actualizaciones…** conectado a GitHub Releases.
 - **Fiscalidad (IRPF · FIFO) con exportación en PDF y CSV:** ventas cerradas con método FIFO (incluyendo splits y comisiones), resumen anual de dividendos e intereses por ejercicio, y botón **Exportar informe** para generar un **PDF A4 nativo** maquetado o un **CSV** listo para la campaña de la Renta.
 - **Rebalanceo objetivo (*Target Allocation*):** edición de `% objetivo` por activo y cálculo automático de la próxima aportación recomendada sin vender.
-- **Simulador a 60 años:** proyección de interés compuesto (1 a 60 años) precargada con tu patrimonio real, compras mensuales y `XIRR`.
+- **Simulador a 60 años rediseñado:** controles modernos `ModernSlider` (sin *tick marks*), selector de escenarios en cápsula animada, multiplicador de patrimonio (`×2,1`), barra de proporción capital aportado vs interés compuesto, gráfico interactivo con *hover* y toggle **"Ajustar a inflación (2,5 %)"** para comparar valor nominal frente a poder adquisitivo real.
 - **Dividendos e intereses:** gráfico de barras comparativo por mes (`Ene`–`Dic`) y año, con totales anuales y media mensual.
 - **Copias de seguridad locales:** **Archivo → Exportar backup (.json)** (`⇧⌘E`) y **Restaurar backup (.json)**.
 
@@ -74,7 +74,7 @@ swift run TRPortfolioApp
 ./build_app.sh
 ```
 
-El script `macos/build_app.sh` genera `macos/build/TR Portfolio.app` (con firma ad-hoc local, icono nativo `AppIcon.icns`, lista para arrastrar a `/Applications`) y `macos/build/TR-Portfolio-v1.5.0-macOS.zip`. Más detalles en [macos/README.md](macos/README.md) y [CHANGELOG.md](CHANGELOG.md).
+El script `macos/build_app.sh` genera `macos/build/TR Portfolio.app` (con firma ad-hoc local, icono nativo `AppIcon.icns`, lista para arrastrar a `/Applications`) y `macos/build/TR-Portfolio-v1.5.1-macOS.zip`. Más detalles en [macos/README.md](macos/README.md) y [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

@@ -5,18 +5,18 @@
 A **100% local and private** Open Source project (no backend, no cloud, no third-party servers) to manage, visualize and analyze family investment portfolios from CSV files exported from **Trade Republic**.
 
 This repository includes two editions:
-1. **Native macOS App v1.5.0 (`macos/`):** built with **Swift, SwiftUI and Swift Charts** (macOS 14+), with zero Python dependencies and no external servers.
+1. **Native macOS App v1.5.1 (`macos/`):** built with **Swift, SwiftUI and Swift Charts** (macOS 14+), with zero Python dependencies and no external servers.
 2. **Local Web Dashboard (`index.html`):** pure HTML, CSS and JavaScript with Chart.js that runs directly via `file://`.
 
 All your data stays strictly on your own computer. No trade, balance or CSV file is ever sent to any server.
 
 ---
 
-## Native macOS App — v1.5.0 (`macos/`)
+## Native macOS App — v1.5.1 (`macos/`)
 
-Available in **v1.5.0** with a new **all-in-one 2-column Trefolio-style Dashboard**, full **bilingual support (Spanish / English)**, and native macOS aesthetics (translucent materials/vibrancy, unified toolbar, native `AppIcon.icns`, local notifications and `MenuBarExtra` widget), ready to build and bundle as a `.app` without needing full Xcode (Apple Command Line Tools are enough: `xcode-select --install`).
+Available in **v1.5.1** with **true behind-window macOS glass/vibrancy**, an **all-in-one 2-column Trefolio-style Dashboard**, a **redesigned 60-year Simulator with 2.5% inflation adjustment**, full **bilingual support (Spanish / English)**, native `AppIcon.icns`, local notifications and `MenuBarExtra` widget, ready to build and bundle as a `.app` without needing full Xcode (Apple Command Line Tools are enough: `xcode-select --install`).
 
-### Features in macOS App v1.5.0
+### Features in macOS App v1.5.1
 - **New All-in-One Overview Dashboard (Trefolio-style):**
   - **Optional Top Market Ticker:** shows `EUR/USD`, `BTC`, `Gold`, `S&P 500` and `Oil` with live price and daily `%` change in green/red (toggleable in **Settings `⌘,`**).
   - **Adaptive 2-Column Asymmetric Layout (≥ `980 pt`):** main chart (`Total Value | Return`, `1D`–`All` ranges, benchmark overlay and last sync timestamp) + **integrated mini-positions table** with quick search, compact sorting (*Weight*, *Daily move*, *Return*) and direct click-through to the asset detail modal.
@@ -37,7 +37,7 @@ Available in **v1.5.0** with a new **all-in-one 2-column Trefolio-style Dashboar
 - **Privacy Mode (`⌘P`), Native Shortcuts & Update Checker:** toolbar eye button masks all EUR figures as `•••• €` while keeping `%` and chart shapes visible; navigate instantly with `⌘1`–`⌘6`, `⌘I` (Import CSV), `⌘R` (Refresh Prices), `⌘F` (Search), `⌘,` (Settings), `⇧⌘E` (Export Backup), and **TR Portfolio → Check for Updates…** via GitHub Releases.
 - **Annual Tax Report (FIFO) with Native PDF & CSV Export:** realized capital gains/losses using strict FIFO (including splits and fees), annual dividends & interest summary, and an **Export Report** menu generating a clean multipage A4 **PDF** or structured **CSV**.
 - **Target Allocation Rebalancing:** edit target `%` weights per asset and calculate exact buy-only contribution recommendations without selling.
-- **60-Year Projection Simulator:** compound interest simulator (1–60 years) preloaded with your current portfolio value, monthly contribution rate and `XIRR`.
+- **Redesigned 60-Year Projection Simulator:** custom `ModernSlider` controls, animated capsule scenario switcher, wealth multiplier badge (`×2.1`), contributed vs. compound interest proportion bar, interactive hover chart, and an **"Adjust for inflation (2.5%)"** toggle comparing nominal vs. real purchasing power.
 - **Dividends & Interest:** grouped monthly bar chart (`Jan`–`Dec`) across years with annual totals and monthly averages.
 - **Local Backups:** **File → Export Backup (.json)** (`⇧⌘E`) and **Restore Backup (.json)**.
 
@@ -76,7 +76,7 @@ swift run TRPortfolioApp
 ./build_app.sh
 ```
 
-`macos/build_app.sh` generates `macos/build/TR Portfolio.app` (with local ad-hoc signature and native `AppIcon.icns`, ready to drag into `/Applications`) and `macos/build/TR-Portfolio-v1.5.0-macOS.zip`. See [macos/README.md](macos/README.md) and [CHANGELOG.md](CHANGELOG.md) for more details.
+`macos/build_app.sh` generates `macos/build/TR Portfolio.app` (with local ad-hoc signature and native `AppIcon.icns`, ready to drag into `/Applications`) and `macos/build/TR-Portfolio-v1.5.1-macOS.zip`. See [macos/README.md](macos/README.md) and [CHANGELOG.md](CHANGELOG.md) for more details.
 
 ---
 

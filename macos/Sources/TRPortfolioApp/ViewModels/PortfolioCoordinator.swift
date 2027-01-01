@@ -122,7 +122,7 @@ final class PortfolioCoordinator {
     var showUpdateResultSheet: Bool = false
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5.1"
     }
 
     private var repository: LocalPortfolioRepository

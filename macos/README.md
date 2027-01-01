@@ -1,4 +1,4 @@
-# TR Portfolio — App nativa para macOS (v1.5.1)
+# TR Portfolio — App nativa para macOS (v1.5.2)
 
 Aplicación **100 % nativa para macOS 14+** escrita en **Swift, SwiftUI y Swift Charts**, sin dependencias externas, sin Python y sin servidores de terceros.
 
@@ -31,7 +31,7 @@ swift run TRPortfolioApp
 
 ---
 
-## Empaquetar como `.app` nativa (v1.5.1 Release)
+## Empaquetar como `.app` nativa (v1.5.2 Release)
 
 El script `build_app.sh` compila en modo `release`, ensambla el paquete `build/TR Portfolio.app` (con icono nativo `AppIcon.icns` y firma ad-hoc local) y genera un `.zip` listo para GitHub Releases:
 
@@ -42,11 +42,13 @@ cd macos
 
 Al terminar tendrás:
 - `macos/build/TR Portfolio.app` → arrástralo directamente a `/Applications` o ejecútalo con `open "build/TR Portfolio.app"`.
-- `macos/build/TR-Portfolio-v1.5.1-macOS.zip` → listo para subir a GitHub Releases.
+- `macos/build/TR-Portfolio-v1.5.2-macOS.zip` → listo para subir a GitHub Releases.
 
 ---
 
-## Novedades v1.5.1 y funcionalidades
+## Novedades v1.5.2 y funcionalidades
+
+- **Toolbar unificada siempre visible y persistencia del gráfico (`@AppStorage`):** barra superior nativa restaurada en todas las vistas con transparencias reales `behindWindow` y guardado automático entre sesiones del rango (`1D`–`Todo`), modo (**Rendimiento** vs **Valor total**) y *benchmark* seleccionado.
 
 - **Transparencias reales de macOS (Glass / Vibrancy) y Simulador rediseñado:** translucidez real `behindWindow` en ventana y barra lateral, tarjetas cristalinas con borde *hairline* en degradado, controles `ModernSlider`, barra de proporción capital vs interés compuesto, multiplicador de patrimonio y ajuste opcional a inflación (`2,5 %`).
 

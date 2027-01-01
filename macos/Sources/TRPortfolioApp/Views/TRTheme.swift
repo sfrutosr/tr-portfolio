@@ -68,51 +68,35 @@ struct VisualEffectView: NSViewRepresentable {
     }
 }
 
-/// Configura la `NSWindow` anfitriona para eliminar fondos opacos y activar translucidez real en toda la ventana.
-struct WindowTransparencyConfigurator: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async {
-            configure(window: view.window)
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        DispatchQueue.main.async {
-            configure(window: nsView.window)
-        }
-    }
-
-    private func configure(window: NSWindow?) {
-        guard let window else { return }
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.titlebarAppearsTransparent = true
-        if !window.styleMask.contains(.fullSizeContentView) {
-            window.styleMask.insert(.fullSizeContentView)
-        }
+/// Modificador de ventana cristalina compatible con macOS 14+ y SwiftPM (`sdk 14.0`).
+/// Evita `.containerBackground(..., for: .window)` porque en binarios vinculados a `sdk 14.0`
+/// en macOS 26/27 inserta `WindowBackgroundModifier` por encima de `NSTitlebarContainerView`
+/// ocultando los semáforos y la `NSToolbar` unificada.
+struct TRGlassWindowModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
     }
 }
 
-/// Modificador que activa `.containerBackground(.ultraThinMaterial, for: .window)` en macOS 15+
-/// junto con la configuración transparente de `NSWindow` compatible desde macOS 14.
-struct TRGlassWindowModifier: ViewModifier {
+/// Fondo translúcido real (`NSVisualEffectView` `.behindWindow`) para el área de contenido,
+/// manteniendo siempre `NSTitlebarContainerView` y la `NSToolbar` unificada en primer plano.
+struct TRDetailGlassBackdrop: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(macOS 15.0, *) {
-            content
-                .background(WindowTransparencyConfigurator().allowsHitTesting(false))
-                .containerBackground(.ultraThinMaterial, for: .window)
-        } else {
-            content
-                .background(WindowTransparencyConfigurator().allowsHitTesting(false))
-        }
+        content
+            .background(
+                VisualEffectView(material: .underWindowBackground, blendingMode: .behindWindow)
+                    .ignoresSafeArea()
+            )
     }
 }
 
 extension View {
     func trGlassWindow() -> some View {
         modifier(TRGlassWindowModifier())
+    }
+
+    func trDetailGlassBackdrop() -> some View {
+        modifier(TRDetailGlassBackdrop())
     }
 }
 

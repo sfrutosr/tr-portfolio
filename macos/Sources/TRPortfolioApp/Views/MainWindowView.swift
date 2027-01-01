@@ -37,17 +37,9 @@ struct MainWindowView: View {
                 }
             }
             .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            .background(
-                VisualEffectView(material: .sidebar, blendingMode: .behindWindow)
-                    .ignoresSafeArea()
-            )
             .navigationSplitViewColumnWidth(min: 195, ideal: 220, max: 255)
         } detail: {
             ZStack {
-                VisualEffectView(material: .underWindowBackground, blendingMode: .behindWindow)
-                    .ignoresSafeArea()
-
                 if let perfil = activeProfile {
                     let resumen = coordinator.calcularResumen(perfil: perfil)
                     detailContent(for: coordinator.selectedSection ?? .resumen, perfil: perfil, resumen: resumen)
@@ -59,6 +51,8 @@ struct MainWindowView: View {
                     dropOverlay
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .trDetailGlassBackdrop()
             .safeAreaInset(edge: .bottom) {
                 if coordinator.statusMessage != nil || coordinator.errorMessage != nil {
                     statusFooterBar

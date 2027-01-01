@@ -5,18 +5,18 @@
 Proyecto Open Source **100 % local y privado** (sin backend ni servidores externos) para gestionar, visualizar y analizar carteras de inversión familiares a partir de los archivos CSV exportados de **Trade Republic**.
 
 Incluye dos ediciones dentro del mismo repositorio:
-1. **App nativa para macOS v1.5.1 (`macos/`):** escrita en **Swift, SwiftUI y Swift Charts** (macOS 14+), sin dependencias de Python ni servidores.
+1. **App nativa para macOS v1.5.2 (`macos/`):** escrita en **Swift, SwiftUI y Swift Charts** (macOS 14+), sin dependencias de Python ni servidores.
 2. **Dashboard web local (`index.html`):** HTML, CSS y JavaScript puro con Chart.js que funciona directamente abriendo el archivo vía `file://`.
 
 Todos tus datos permanecen únicamente en tu propio equipo. Ninguna operación, saldo o archivo CSV se envía nunca a ningún servidor.
 
 ---
 
-## App nativa para macOS — v1.5.1 (`macos/`)
+## App nativa para macOS — v1.5.2 (`macos/`)
 
-Disponible en su **versión 1.5.1** con **transparencias reales de macOS (glass/vibrancy)**, un **Dashboard todo-en-uno de 2 columnas estilo Trefolio**, **Simulador a 60 años rediseñado con ajuste a inflación (2,5 %)**, soporte **bilingüe completo (Español / Inglés)**, icono nativo `AppIcon.icns`, notificaciones locales y widget `MenuBarExtra`, lista para compilar y empaquetar como `.app` sin necesidad de instalar Xcode completo (basta con los Command Line Tools de Apple: `xcode-select --install`).
+Disponible en su **versión 1.5.2** con **transparencias reales de macOS (glass/vibrancy)**, un **Dashboard todo-en-uno de 2 columnas estilo Trefolio**, **Simulador a 60 años rediseñado con ajuste a inflación (2,5 %)**, soporte **bilingüe completo (Español / Inglés)**, icono nativo `AppIcon.icns`, notificaciones locales y widget `MenuBarExtra`, lista para compilar y empaquetar como `.app` sin necesidad de instalar Xcode completo (basta con los Command Line Tools de Apple: `xcode-select --install`).
 
-### Funcionalidades de la app macOS v1.5.1
+### Funcionalidades de la app macOS v1.5.2
 - **Nuevo Dashboard todo-en-uno en `Resumen` (estilo Trefolio):**
   - **Tira superior de mercado opcional (Market Ticker):** muestra `EUR/USD`, `BTC`, `Oro`, `S&P 500` y `Petróleo` con precio y variación diaria `%` en verde/rojo (activable/desactivable desde **Ajustes `⌘,`**).
   - **Layout adaptativo en 2 columnas asimétricas (≥ `980 pt`):** gráfico principal (`Valor | Rendimiento`, rangos `1D`–`Todo`, comparativa contra *benchmark* y timestamp de sincronización) + **mini-tabla integrada de posiciones** con búsqueda rápida, ordenación compacta (*Peso*, *Movimiento diario*, *Rentabilidad*) y acceso directo a la ficha de cada activo.
@@ -74,7 +74,7 @@ swift run TRPortfolioApp
 ./build_app.sh
 ```
 
-El script `macos/build_app.sh` genera `macos/build/TR Portfolio.app` (con firma ad-hoc local, icono nativo `AppIcon.icns`, lista para arrastrar a `/Applications`) y `macos/build/TR-Portfolio-v1.5.1-macOS.zip`. Más detalles en [macos/README.md](macos/README.md) y [CHANGELOG.md](CHANGELOG.md).
+El script `macos/build_app.sh` genera `macos/build/TR Portfolio.app` (con firma ad-hoc local, icono nativo `AppIcon.icns`, lista para arrastrar a `/Applications`) y `macos/build/TR-Portfolio-v1.5.2-macOS.zip`. Más detalles en [macos/README.md](macos/README.md) y [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

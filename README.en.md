@@ -5,18 +5,18 @@
 A **100% local and private** Open Source project (no backend, no cloud, no third-party servers) to manage, visualize and analyze family investment portfolios from CSV files exported from **Trade Republic**.
 
 This repository includes two editions:
-1. **Native macOS App v1.5.1 (`macos/`):** built with **Swift, SwiftUI and Swift Charts** (macOS 14+), with zero Python dependencies and no external servers.
+1. **Native macOS App v1.5.2 (`macos/`):** built with **Swift, SwiftUI and Swift Charts** (macOS 14+), with zero Python dependencies and no external servers.
 2. **Local Web Dashboard (`index.html`):** pure HTML, CSS and JavaScript with Chart.js that runs directly via `file://`.
 
 All your data stays strictly on your own computer. No trade, balance or CSV file is ever sent to any server.
 
 ---
 
-## Native macOS App — v1.5.1 (`macos/`)
+## Native macOS App — v1.5.2 (`macos/`)
 
-Available in **v1.5.1** with **true behind-window macOS glass/vibrancy**, an **all-in-one 2-column Trefolio-style Dashboard**, a **redesigned 60-year Simulator with 2.5% inflation adjustment**, full **bilingual support (Spanish / English)**, native `AppIcon.icns`, local notifications and `MenuBarExtra` widget, ready to build and bundle as a `.app` without needing full Xcode (Apple Command Line Tools are enough: `xcode-select --install`).
+Available in **v1.5.2** with **true behind-window macOS glass/vibrancy**, an **all-in-one 2-column Trefolio-style Dashboard**, a **redesigned 60-year Simulator with 2.5% inflation adjustment**, full **bilingual support (Spanish / English)**, native `AppIcon.icns`, local notifications and `MenuBarExtra` widget, ready to build and bundle as a `.app` without needing full Xcode (Apple Command Line Tools are enough: `xcode-select --install`).
 
-### Features in macOS App v1.5.1
+### Features in macOS App v1.5.2
 - **New All-in-One Overview Dashboard (Trefolio-style):**
   - **Optional Top Market Ticker:** shows `EUR/USD`, `BTC`, `Gold`, `S&P 500` and `Oil` with live price and daily `%` change in green/red (toggleable in **Settings `⌘,`**).
   - **Adaptive 2-Column Asymmetric Layout (≥ `980 pt`):** main chart (`Total Value | Return`, `1D`–`All` ranges, benchmark overlay and last sync timestamp) + **integrated mini-positions table** with quick search, compact sorting (*Weight*, *Daily move*, *Return*) and direct click-through to the asset detail modal.
@@ -76,7 +76,7 @@ swift run TRPortfolioApp
 ./build_app.sh
 ```
 
-`macos/build_app.sh` generates `macos/build/TR Portfolio.app` (with local ad-hoc signature and native `AppIcon.icns`, ready to drag into `/Applications`) and `macos/build/TR-Portfolio-v1.5.1-macOS.zip`. See [macos/README.md](macos/README.md) and [CHANGELOG.md](CHANGELOG.md) for more details.
+`macos/build_app.sh` generates `macos/build/TR Portfolio.app` (with local ad-hoc signature and native `AppIcon.icns`, ready to drag into `/Applications`) and `macos/build/TR-Portfolio-v1.5.2-macOS.zip`. See [macos/README.md](macos/README.md) and [CHANGELOG.md](CHANGELOG.md) for more details.
 
 ---
 

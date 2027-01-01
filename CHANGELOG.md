@@ -4,6 +4,14 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.5.2] — 2027-01-01
+
+### Corregido y mejorado
+- **Toolbar unificada restaurada en todas las vistas (`Resumen` y resto de secciones):** corregido el conflicto de *z-order* en `NSThemeFrame` al combinar `.containerBackground(..., for: .window)` con binarios vinculados a `sdk 14.0`, manteniendo la barra superior nativa siempre en primer plano (selector de perfil + título, Modo Privacidad, **Importar CSV**, **Actualizar precios** y menú **`•••`**) junto con transparencias reales (`NSVisualEffectView` `.behindWindow`) y sin botón `↻` duplicado en la tira de mercado.
+- **Persistencia del gráfico principal (`@AppStorage`):** la app recuerda automáticamente entre sesiones el último **rango temporal** (`1D`, `1S`, `1M`, `YTD`, `1A`, `Todo`), el **modo del gráfico** (**Rendimiento** vs **Valor total**) y el ***benchmark* seleccionado** (**Ninguno**, **S&P 500**, **MSCI World**).
+
+---
+
 ## [1.5.1] — 2027-01-01
 
 ### Mejorado

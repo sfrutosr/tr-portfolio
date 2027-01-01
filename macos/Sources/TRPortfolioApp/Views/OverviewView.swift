@@ -27,6 +27,10 @@ struct OverviewView: View {
     let series: PortfolioEvolutionSeries
     let onImportTap: () -> Void
 
+    @AppStorage(PortfolioCoordinator.selectedChartRangeKey) private var storedChartRangeRaw: String = HeroChartRange.oneMonth.rawValue
+    @AppStorage(PortfolioCoordinator.selectedChartModeKey) private var storedChartModeRaw: String = HeroChartMode.rendimiento.rawValue
+    @AppStorage(PortfolioCoordinator.selectedChartBenchmarkKey) private var storedChartBenchmarkRaw: String = BenchmarkOption.none.rawValue
+
     @ViewState private var hoveredIndex: Int?
     @ViewState private var allocationTab: AllocationTab = .type
     @ViewState private var miniSearchText: String = ""
@@ -34,6 +38,18 @@ struct OverviewView: View {
     @ViewState private var selectedDetailPosition: PosicionAgregada?
     @ViewState private var hoveredMiniRowID: String?
     @ViewState private var showingGoalEditor: Bool = false
+
+    private var activeRange: HeroChartRange {
+        HeroChartRange(rawValue: storedChartRangeRaw) ?? coordinator.heroRange
+    }
+
+    private var activeChartMode: HeroChartMode {
+        HeroChartMode(rawValue: storedChartModeRaw) ?? coordinator.heroChartMode
+    }
+
+    private var activeBenchmark: BenchmarkOption {
+        BenchmarkOption(rawValue: storedChartBenchmarkRaw) ?? coordinator.selectedBenchmark
+    }
 
     private var privacy: Bool { coordinator.privacyMode }
 
@@ -62,7 +78,7 @@ struct OverviewView: View {
     }
 
     private var yDomain: ClosedRange<Double> {
-        let isPerf = coordinator.heroChartMode == .rendimiento
+        let isPerf = activeChartMode == .rendimiento
         var vals: [Double]
         if isPerf {
             vals = series.points.map(\.gananciaPeriodo) + [0.0]
@@ -141,6 +157,17 @@ struct OverviewView: View {
             }
         }
         .navigationTitle(l10n.t(.navResumenFmt, perfil.nombre))
+        .onAppear {
+            if coordinator.heroRange != activeRange {
+                coordinator.heroRange = activeRange
+            }
+            if coordinator.heroChartMode != activeChartMode {
+                coordinator.heroChartMode = activeChartMode
+            }
+            if coordinator.selectedBenchmark != activeBenchmark {
+                coordinator.seleccionarBenchmark(activeBenchmark)
+            }
+        }
         .task {
             if coordinator.showMarketTicker {
                 await coordinator.refreshMarketTicker(force: false)
@@ -182,25 +209,10 @@ struct OverviewView: View {
                     .padding(.vertical, 1)
                 }
             }
-
-            Button {
-                Task { await coordinator.refreshMarketTicker(force: true) }
-            } label: {
-                if coordinator.isLoadingMarketTicker {
-                    ProgressView().controlSize(.mini)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-            .disabled(coordinator.isLoadingMarketTicker)
-            .help(l10n.t(.toolbarRefreshPrices))
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 7)
-        .background(.thinMaterial)
+        .background(.ultraThinMaterial)
     }
 
     private func marketTickerItem(_ quote: MarketTickerQuote) -> some View {
@@ -317,9 +329,10 @@ struct OverviewView: View {
                 // Selector Valor | Rendimiento
                 HStack(spacing: 2) {
                     ForEach(HeroChartMode.allCases) { mode in
-                        let active = coordinator.heroChartMode == mode
+                        let active = activeChartMode == mode
                         Button {
                             hoveredIndex = nil
+                            storedChartModeRaw = mode.rawValue
                             coordinator.heroChartMode = mode
                         } label: {
                             Text(mode.titulo(lang: l10n.resolved))
@@ -345,9 +358,10 @@ struct OverviewView: View {
             HStack(spacing: 10) {
                 HStack(spacing: 3) {
                     ForEach(HeroChartRange.allCases) { range in
-                        let isSelected = coordinator.heroRange == range
+                        let isSelected = activeRange == range
                         Button {
                             hoveredIndex = nil
+                            storedChartRangeRaw = range.rawValue
                             coordinator.heroRange = range
                         } label: {
                             Text(range.pillLabel(lang: l10n.resolved))
@@ -384,9 +398,10 @@ struct OverviewView: View {
                             Menu {
                                 ForEach(BenchmarkOption.allCases) { opt in
                                     Button {
+                                        storedChartBenchmarkRaw = opt.rawValue
                                         coordinator.seleccionarBenchmark(opt)
                                     } label: {
-                                        if coordinator.selectedBenchmark == opt {
+                                        if activeBenchmark == opt {
                                             Label(opt.titulo(lang: l10n.resolved), systemImage: "checkmark")
                                         } else {
                                             Text(opt.titulo(lang: l10n.resolved))
@@ -401,9 +416,9 @@ struct OverviewView: View {
                                         Image(systemName: "chart.xyaxis.line")
                                             .font(.caption2)
                                     }
-                                    Text(coordinator.selectedBenchmark == .none
+                                    Text(activeBenchmark == .none
                                          ? l10n.t(.benchSelectorLabel)
-                                         : "vs \(coordinator.selectedBenchmark.titulo(lang: l10n.resolved))")
+                                         : "vs \(activeBenchmark.titulo(lang: l10n.resolved))")
                                         .font(.caption.weight(.medium))
                                 }
                                 .padding(.horizontal, 9)
@@ -466,7 +481,7 @@ struct OverviewView: View {
             .frame(height: 210)
             .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 12))
         } else {
-            let isPerf = coordinator.heroChartMode == .rendimiento
+            let isPerf = activeChartMode == .rendimiento
             let maxIdx = max(1, series.points.count - 1)
 
             ZStack(alignment: .topLeading) {

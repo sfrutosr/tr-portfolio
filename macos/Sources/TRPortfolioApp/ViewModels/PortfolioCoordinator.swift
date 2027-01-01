@@ -57,9 +57,21 @@ final class PortfolioCoordinator {
     var selectedProfileID: UUID?
     var selectedSection: SidebarSection? = .resumen
     var incluirPerksComoInvertido: Bool = false
-    var heroRange: HeroChartRange = .oneMonth
-    var heroChartMode: HeroChartMode = .rendimiento
-    var selectedBenchmark: BenchmarkOption = .none
+    var heroRange: HeroChartRange {
+        didSet {
+            UserDefaults.standard.set(heroRange.rawValue, forKey: Self.selectedChartRangeKey)
+        }
+    }
+    var heroChartMode: HeroChartMode {
+        didSet {
+            UserDefaults.standard.set(heroChartMode.rawValue, forKey: Self.selectedChartModeKey)
+        }
+    }
+    var selectedBenchmark: BenchmarkOption {
+        didSet {
+            UserDefaults.standard.set(selectedBenchmark.rawValue, forKey: Self.selectedChartBenchmarkKey)
+        }
+    }
     var privacyMode: Bool = false
     var isWorking: Bool = false
     var isAutoRefreshing: Bool = false
@@ -74,6 +86,9 @@ final class PortfolioCoordinator {
     private static let portfolioGoalAmountKey = "portfolioGoalAmount"
     private static let portfolioGoalNameKey = "portfolioGoalName"
     private static let marketTickerCacheKey = "tr_portfolio_market_ticker_cache_v1"
+    static let selectedChartRangeKey = "selectedChartRange"
+    static let selectedChartModeKey = "selectedChartMode"
+    static let selectedChartBenchmarkKey = "selectedChartBenchmark"
 
     var showMenuBarExtra: Bool {
         didSet {
@@ -122,7 +137,7 @@ final class PortfolioCoordinator {
     var showUpdateResultSheet: Bool = false
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5.2"
     }
 
     private var repository: LocalPortfolioRepository
@@ -144,6 +159,12 @@ final class PortfolioCoordinator {
     init(repository: LocalPortfolioRepository? = nil) {
         let resolvedRepo = repository ?? LocalPortfolioRepository.resolvedFromPreferences()
         self.repository = resolvedRepo
+        let storedRangeRaw = UserDefaults.standard.string(forKey: Self.selectedChartRangeKey) ?? HeroChartRange.oneMonth.rawValue
+        self.heroRange = HeroChartRange(rawValue: storedRangeRaw) ?? .oneMonth
+        let storedModeRaw = UserDefaults.standard.string(forKey: Self.selectedChartModeKey) ?? HeroChartMode.rendimiento.rawValue
+        self.heroChartMode = HeroChartMode(rawValue: storedModeRaw) ?? .rendimiento
+        let storedBenchRaw = UserDefaults.standard.string(forKey: Self.selectedChartBenchmarkKey) ?? BenchmarkOption.none.rawValue
+        self.selectedBenchmark = BenchmarkOption(rawValue: storedBenchRaw) ?? .none
         if UserDefaults.standard.object(forKey: Self.showMenuBarExtraKey) == nil {
             self.showMenuBarExtra = true
         } else {
@@ -378,6 +399,10 @@ final class PortfolioCoordinator {
 
         if showMarketTicker {
             Task { await refreshMarketTicker(force: false) }
+        }
+
+        if selectedBenchmark != .none {
+            seleccionarBenchmark(selectedBenchmark)
         }
 
         let userMappings = database.mapeos.filter { !$0.simbolo.hasPrefix("__BENCH_") }

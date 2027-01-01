@@ -173,7 +173,7 @@ public enum CSVImporter {
         }
     }
 
-    /// Convierte de forma robusta números en formato europeo (`1.234,56`, `-15,00`) o anglosajón (`1,234.56`, `0.006666`).
+    /// Convierte de forma robusta números en formato europeo (`1.234,56`, `-15,00`) o anglosajón (`1,234.56`, `0.0125`).
     public static func parseNumber(_ raw: String) -> Double {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return 0 }

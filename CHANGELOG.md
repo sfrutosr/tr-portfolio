@@ -4,6 +4,20 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.6.3] — 2027-01-01
+
+### Seguridad, privacidad y pulido
+- **Endurecimiento del auto-actualizador (`UpdaterService` + `GitHubUpdateChecker`):**
+  - Validación estricta de esquema `https`, host `github.com` y prefijo `/sfrutosr/tr-portfolio/releases/` en `html_url` y `browser_download_url`.
+  - Sanitización del nombre de archivo de cada asset frente a *path traversal* (`../`, `/`, `\`, `\0`).
+  - Verificación de `CFBundleIdentifier` (`es.sergiofrutos.tr-portfolio`) en el `.app` extraído antes de sustituir la instalación actual.
+  - Limpieza garantizada de la carpeta temporal de descarga en fallos tempranos y en el modo de instalación manual cuando el `.zip` se copia a `~/Downloads`.
+- **Modo Privacidad (`⌘P`) reforzado:** oculta también el número de participaciones (`shares` → `••••`) en **Posiciones**, **Detalle de activo** y **Fiscalidad** (impidiendo deducir el valor con `títulos × precio unitario`), y enmascara el campo de importe del objetivo patrimonial en **Ajustes (`⌘,`)**.
+- **Localización completa de errores internos (`ES`/`EN`):** traducidos a `L10n` los mensajes de error de `GitHubUpdateChecker`, `YahooFinanceError` y persistencia/lectura de CSV en `PortfolioCoordinator`.
+- **Higiene del repositorio y tests:** nuevos tests de seguridad y privacidad (**45/45** en 10 suites), ampliación de `.gitignore` con `portfolio-store.json` y `*.pdf`, actualización de `macos/README.md` y enlaces completos en `CHANGELOG.md`.
+
+---
+
 ## [1.6.2] — 2027-01-01
 
 ### Añadido y mejorado
@@ -149,6 +163,13 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+[1.6.3]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.3
+[1.6.2]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.2
+[1.6.1]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.1
+[1.6.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.0
+[1.5.2]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.5.2
+[1.5.1]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.5.1
+[1.5.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.5.0
 [1.4.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.4.0
 [1.3.0]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.3.0
 [1.2.2]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.2.2

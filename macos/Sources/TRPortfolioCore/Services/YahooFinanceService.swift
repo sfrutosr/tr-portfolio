@@ -79,17 +79,18 @@ public enum YahooFinanceError: LocalizedError {
     case respuestaHTTPInvalida(Int)
 
     public var errorDescription: String? {
+        let lang = L10n.currentLanguage()
         switch self {
         case .simboloVacio:
-            return "El símbolo o ISIN está vacío."
+            return L10n.tr(.errYahooEmptySymbol, lang: lang)
         case .tickerNoEncontrado(let sym):
-            return "No se encontró un ticker de Yahoo Finance para \(sym)."
+            return L10n.format(.errYahooTickerNotFoundFmt, arguments: [sym], lang: lang)
         case .sinPreciosValidos(let tk):
-            return "Yahoo Finance no devolvió ningún cierre válido para \(tk)."
+            return L10n.format(.errYahooNoValidPricesFmt, arguments: [tk], lang: lang)
         case .tipoCambioNoDisponible(let curr):
-            return "No se pudo obtener el tipo de cambio \(curr)→EUR desde Yahoo Finance."
+            return L10n.format(.errYahooFXUnavailableFmt, arguments: [curr], lang: lang)
         case .respuestaHTTPInvalida(let code):
-            return "Error HTTP \(code) al consultar Yahoo Finance."
+            return L10n.format(.errYahooHTTPFmt, arguments: [code], lang: lang)
         }
     }
 }

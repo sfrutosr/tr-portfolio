@@ -607,6 +607,18 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case updaterExtractFailed
     case updaterAppNotFound
     case updaterDownloadFailedFmt
+    case updaterUntrustedURL
+    case errGitHubInvalidURL
+    case errGitHubInvalidResponse
+    case errGitHubHTTPFmt
+    case errGitHubCheckFailedFmt
+    case errYahooEmptySymbol
+    case errYahooTickerNotFoundFmt
+    case errYahooNoValidPricesFmt
+    case errYahooFXUnavailableFmt
+    case errYahooHTTPFmt
+    case errDiskSaveFailedFmt
+    case errCSVReadFailedFmt
 
     // Gestión y eliminación segura de perfiles + salida de modo Demo
     case toolbarDeleteProfileFmt
@@ -1206,6 +1218,18 @@ public enum L10n {
         .updaterExtractFailed: "No se pudo descomprimir el paquete de actualización (.zip).",
         .updaterAppNotFound: "No se encontró TR Portfolio.app dentro del archivo descargado.",
         .updaterDownloadFailedFmt: "Error al descargar la actualización: %@",
+        .updaterUntrustedURL: "La URL de descarga no pertenece a GitHub Releases de sfrutosr/tr-portfolio.",
+        .errGitHubInvalidURL: "URL de GitHub Releases inválida.",
+        .errGitHubInvalidResponse: "Respuesta no válida de GitHub.",
+        .errGitHubHTTPFmt: "GitHub devolvió HTTP %d.",
+        .errGitHubCheckFailedFmt: "No se pudo comprobar actualizaciones: %@",
+        .errYahooEmptySymbol: "El símbolo o ISIN está vacío.",
+        .errYahooTickerNotFoundFmt: "No se encontró un ticker de Yahoo Finance para %@.",
+        .errYahooNoValidPricesFmt: "Yahoo Finance no devolvió ningún cierre válido para %@.",
+        .errYahooFXUnavailableFmt: "No se pudo obtener el tipo de cambio %@→EUR desde Yahoo Finance.",
+        .errYahooHTTPFmt: "Error HTTP %d al consultar Yahoo Finance.",
+        .errDiskSaveFailedFmt: "No se pudo guardar en disco: %@",
+        .errCSVReadFailedFmt: "No se pudo leer el archivo UTF-8: %@",
 
         .toolbarDeleteProfileFmt: "Eliminar perfil «%@»…",
         .profileDeleteConfirmTitleFmt: "¿Eliminar el perfil «%@»?",
@@ -1771,6 +1795,18 @@ public enum L10n {
         .updaterExtractFailed: "Failed to extract the downloaded update package (.zip).",
         .updaterAppNotFound: "TR Portfolio.app was not found inside the downloaded archive.",
         .updaterDownloadFailedFmt: "Failed to download update: %@",
+        .updaterUntrustedURL: "Download URL is not a trusted sfrutosr/tr-portfolio GitHub Releases URL.",
+        .errGitHubInvalidURL: "Invalid GitHub Releases URL.",
+        .errGitHubInvalidResponse: "Invalid response from GitHub.",
+        .errGitHubHTTPFmt: "GitHub returned HTTP %d.",
+        .errGitHubCheckFailedFmt: "Failed to check for updates: %@",
+        .errYahooEmptySymbol: "Symbol or ISIN is empty.",
+        .errYahooTickerNotFoundFmt: "No Yahoo Finance ticker found for %@.",
+        .errYahooNoValidPricesFmt: "Yahoo Finance returned no valid closing prices for %@.",
+        .errYahooFXUnavailableFmt: "Could not fetch %@→EUR exchange rate from Yahoo Finance.",
+        .errYahooHTTPFmt: "HTTP %d error while querying Yahoo Finance.",
+        .errDiskSaveFailedFmt: "Could not save to disk: %@",
+        .errCSVReadFailedFmt: "Could not read UTF-8 file: %@",
 
         .toolbarDeleteProfileFmt: "Delete Profile “%@”…",
         .profileDeleteConfirmTitleFmt: "Delete profile “%@”?",

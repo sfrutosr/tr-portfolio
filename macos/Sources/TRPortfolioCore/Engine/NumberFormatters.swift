@@ -18,6 +18,7 @@ public enum TRFormatters {
     }
 
     public static let maskedEUR = "••••\u{00A0}€"
+    public static let maskedShares = "••••"
 
     public static func formatEUR(_ value: Double, privacy: Bool = false, lang: ResolvedLanguage = .es) -> String {
         if privacy { return maskedEUR }
@@ -42,7 +43,8 @@ public enum TRFormatters {
         return "\(prefix)\(num) %"
     }
 
-    public static func formatShares(_ value: Double, lang: ResolvedLanguage = .es) -> String {
+    public static func formatShares(_ value: Double, privacy: Bool = false, lang: ResolvedLanguage = .es) -> String {
+        if privacy { return maskedShares }
         let safe = value.isFinite ? value : 0
         if abs(safe) < 1e-10 { return "0" }
         let nf = makeBaseFormatter(minDecimals: 0, maxDecimals: 6, lang: lang)

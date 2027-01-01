@@ -11,4 +11,6 @@ DerivedData/
 
 # Datos personales
 *.csv
+*.pdf
 *backup*.json
+portfolio-store.json

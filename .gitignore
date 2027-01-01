@@ -1,6 +1,8 @@
 # Datos personales de cartera y copias de seguridad
 *.csv
+*.pdf
 *backup*.json
+portfolio-store.json
 precios.json
 precios.js
 tickers.json

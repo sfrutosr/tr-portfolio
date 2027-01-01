@@ -331,4 +331,42 @@ struct Phase9V160Tests {
         #expect(multiDB.clasificacionesActivos.map { $0.simbolo } == ["IE00B5BMR087"])
         #expect(multiDB.alertasPrecio.map { $0.simbolo } == ["IE00B5BMR087"])
     }
+
+    @Test("GitHubUpdateChecker rechaza URLs no confiables, esquemas no HTTPS y path traversal en nombres de assets")
+    func githubUpdateCheckerSecurityValidation() throws {
+        // Rechazar esquemas no HTTPS, hosts ajenos y rutas fuera del repositorio oficial
+        #expect(!GitHubUpdateChecker.isTrustedDownloadURL(URL(string: "http://github.com/sfrutosr/tr-portfolio/releases/download/v1.7.0/app.zip")!))
+        #expect(!GitHubUpdateChecker.isTrustedDownloadURL(URL(string: "https://evil.example/sfrutosr/tr-portfolio/releases/download/v1.7.0/app.zip")!))
+        #expect(!GitHubUpdateChecker.isTrustedDownloadURL(URL(string: "https://github.com/otheruser/tr-portfolio/releases/download/v1.7.0/app.zip")!))
+        #expect(!GitHubUpdateChecker.isTrustedReleaseHTMLURL(URL(string: "file:///etc/passwd/releases/tag/v1.7.0")!))
+        #expect(!GitHubUpdateChecker.isTrustedReleaseHTMLURL(URL(string: "https://evil.example/releases/tag/v1.7.0")!))
+
+        // Aceptar URLs oficiales exactas
+        #expect(GitHubUpdateChecker.isTrustedDownloadURL(URL(string: "https://github.com/sfrutosr/tr-portfolio/releases/download/v1.7.0/TR-Portfolio-v1.7.0-macOS.zip")!))
+        #expect(GitHubUpdateChecker.isTrustedReleaseHTMLURL(URL(string: "https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.7.0")!))
+
+        // Sanitización de nombres de archivo frente a path traversal
+        #expect(GitHubUpdateChecker.sanitizeAssetFileName("../../TR-Portfolio-v1.7.0-macOS.zip") == "TR-Portfolio-v1.7.0-macOS.zip")
+        #expect(GitHubUpdateChecker.sanitizeAssetFileName("..") == nil)
+        #expect(GitHubUpdateChecker.sanitizeAssetFileName("") == nil)
+
+        // parseRelease debe descartar assets de hosts externos y forzar htmlURL al repositorio oficial
+        let hostileJSON = """
+        {
+          "tag_name": "v1.7.0",
+          "html_url": "https://evil.example/sfrutosr/tr-portfolio/releases/tag/v1.7.0",
+          "assets": [
+            {
+              "name": "../TR-Portfolio-v1.7.0-macOS.zip",
+              "browser_download_url": "https://evil.example/TR-Portfolio-v1.7.0-macOS.zip",
+              "size": 100
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let parsed = try GitHubUpdateChecker.parseRelease(from: hostileJSON)
+        #expect(parsed.htmlURL.absoluteString == "https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.7.0")
+        #expect(parsed.zipAsset == nil)
+    }
 }

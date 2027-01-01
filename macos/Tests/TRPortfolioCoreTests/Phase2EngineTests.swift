@@ -46,7 +46,7 @@ struct Phase2EngineTests {
     func timeSeriesMatchesTotalPnLAndIgnoresDCADeposits() {
         let txs = [
             TxSnapshot(fechaISO: "2025-01-10", fecha: date("2025-01-10"), tipo: .buy, claseActivo: "FUND", simbolo: "IE00B5BMR087", nombre: "Core S&P 500", shares: 1, price: 500, amount: 500, fee: 0),
-            TxSnapshot(fechaISO: "2026-01-10", fecha: date("2026-01-10"), tipo: .transferIn, claseActivo: "CRYPTO", simbolo: "BTC", nombre: "Bitcoin", shares: 0.006666, price: 55033.37, amount: 0, fee: 0),
+            TxSnapshot(fechaISO: "2026-01-10", fecha: date("2026-01-10"), tipo: .transferIn, claseActivo: "CRYPTO", simbolo: "BTC", nombre: "Bitcoin", shares: 0.0125, price: 50000.0, amount: 0, fee: 0),
             TxSnapshot(fechaISO: "2026-12-15", fecha: date("2026-12-15"), tipo: .buy, claseActivo: "FUND", simbolo: "IE00B5BMR087", nombre: "Core S&P 500", shares: 2, price: 750, amount: 1500, fee: 0),
             TxSnapshot(fechaISO: "2026-12-20", fecha: date("2026-12-20"), tipo: .benefitsSaveback, claseActivo: "FUND", simbolo: "IE00B5BMR087", nombre: "Core S&P 500", shares: 0.02, price: 750, amount: 15, fee: 0)
         ]

@@ -112,7 +112,7 @@ struct AssetDetailSheet: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 12) {
                         miniKPI(
                             title: l10n.t(.detailShares),
-                            value: l10n.shares(position.participaciones),
+                            value: l10n.shares(position.participaciones, privacy: privacy),
                             sub: l10n.t(.detailWeightFmt, l10n.pct(position.pesoCarteraPct))
                         )
                         miniKPI(
@@ -335,12 +335,12 @@ struct AssetDetailSheet: View {
 
                                         VStack(alignment: .trailing, spacing: 1) {
                                             if row.tipo.afectaParticipaciones {
-                                                let prefix = row.sharesAplicadas > 0 ? "+" : ""
-                                                Text("\(prefix)\(l10n.shares(row.sharesAplicadas))")
+                                                let prefix = (!privacy && row.sharesAplicadas > 0) ? "+" : ""
+                                                Text("\(prefix)\(l10n.shares(row.sharesAplicadas, privacy: privacy))")
                                                     .font(.caption.weight(.semibold))
                                                     .monospacedDigit()
                                                 if row.splitFactor != 1 {
-                                                    Text("CSV: \(l10n.shares(row.sharesOriginal)) ×\(Int(row.splitFactor))")
+                                                    Text("CSV: \(l10n.shares(row.sharesOriginal, privacy: privacy)) ×\(Int(row.splitFactor))")
                                                         .font(.caption2)
                                                         .foregroundStyle(.orange)
                                                         .monospacedDigit()

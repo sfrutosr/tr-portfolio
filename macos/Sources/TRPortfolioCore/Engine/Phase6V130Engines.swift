@@ -581,8 +581,51 @@ public enum GitHubUpdateChecker {
         return zips.first
     }
 
+    /// Valida que una página de release pertenezca estrictamente a `https://github.com/{owner}/{repo}/releases/tag/...`.
+    public static func isTrustedReleaseHTMLURL(
+        _ url: URL,
+        owner: String = "sfrutosr",
+        repo: String = "tr-portfolio"
+    ) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "github.com" else {
+            return false
+        }
+        let expectedPrefix = "/\(owner.lowercased())/\(repo.lowercased())/releases/tag/"
+        return url.path.lowercased().hasPrefix(expectedPrefix)
+            && url.path.count > expectedPrefix.count
+    }
+
+    /// Valida que una URL de descarga de asset pertenezca estrictamente a `https://github.com/{owner}/{repo}/releases/download/...`.
+    public static func isTrustedDownloadURL(
+        _ url: URL,
+        owner: String = "sfrutosr",
+        repo: String = "tr-portfolio"
+    ) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "github.com" else {
+            return false
+        }
+        let expectedPrefix = "/\(owner.lowercased())/\(repo.lowercased())/releases/download/"
+        return url.path.lowercased().hasPrefix(expectedPrefix)
+            && url.path.count > expectedPrefix.count
+    }
+
+    /// Sanitiza el nombre de archivo de un asset de release para prevenir *path traversal* (`../` o `/`).
+    public static func sanitizeAssetFileName(_ rawName: String) -> String? {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\0") else { return nil }
+        guard let lastPart = trimmed.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last else {
+            return nil
+        }
+        let base = String(lastPart).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !base.isEmpty, base != ".", base != ".." else { return nil }
+        return base
+    }
+
     /// Parsea la respuesta JSON de `/repos/{owner}/{repo}/releases/latest`, garantizando que `htmlURL`
-    /// apunte siempre a la página exacta del release (`/releases/tag/...`) y extrayendo el `.zip` de macOS.
+    /// apunte siempre a la página exacta del release (`https://github.com/{owner}/{repo}/releases/tag/...`)
+    /// y filtrando únicamente assets con URL oficial verificada.
     public static func parseRelease(
         from data: Data,
         owner: String = "sfrutosr",
@@ -594,18 +637,23 @@ public enum GitHubUpdateChecker {
 
         let releaseURL: URL
         if let rawHTML = dto.html_url?.trimmingCharacters(in: .whitespacesAndNewlines),
-           rawHTML.contains("/releases/tag/"),
-           let parsed = URL(string: rawHTML) {
+           let parsed = URL(string: rawHTML),
+           isTrustedReleaseHTMLURL(parsed, owner: owner, repo: repo) {
             releaseURL = parsed
-        } else if let fallback = URL(string: fallbackURLString) {
+        } else if let fallback = URL(string: fallbackURLString),
+                  isTrustedReleaseHTMLURL(fallback, owner: owner, repo: repo) {
             releaseURL = fallback
         } else {
             throw URLError(.badURL)
         }
 
         let decodedAssets: [GitHubReleaseAsset] = (dto.assets ?? []).compactMap { item in
-            guard let dlURL = URL(string: item.browser_download_url) else { return nil }
-            return GitHubReleaseAsset(name: item.name, browserDownloadURL: dlURL, size: item.size ?? 0)
+            guard let safeName = sanitizeAssetFileName(item.name),
+                  let dlURL = URL(string: item.browser_download_url),
+                  isTrustedDownloadURL(dlURL, owner: owner, repo: repo) else {
+                return nil
+            }
+            return GitHubReleaseAsset(name: safeName, browserDownloadURL: dlURL, size: item.size ?? 0)
         }
 
         return GitHubReleaseInfo(
@@ -622,10 +670,12 @@ public enum GitHubUpdateChecker {
         currentVersion: String,
         owner: String = "sfrutosr",
         repo: String = "tr-portfolio",
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        lang: ResolvedLanguage? = nil
     ) async -> UpdateCheckOutcome {
+        let resolvedLang = lang ?? L10n.currentLanguage()
         guard let url = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases/latest") else {
-            return .failed("URL de GitHub Releases inválida.")
+            return .failed(L10n.tr(.errGitHubInvalidURL, lang: resolvedLang))
         }
 
         var req = URLRequest(url: url)
@@ -638,10 +688,10 @@ public enum GitHubUpdateChecker {
         do {
             let (data, response) = try await session.data(for: req)
             guard let http = response as? HTTPURLResponse else {
-                return .failed("Respuesta no válida de GitHub.")
+                return .failed(L10n.tr(.errGitHubInvalidResponse, lang: resolvedLang))
             }
             guard (200...299).contains(http.statusCode) else {
-                return .failed("GitHub devolvió HTTP \(http.statusCode).")
+                return .failed(L10n.format(.errGitHubHTTPFmt, arguments: [http.statusCode], lang: resolvedLang))
             }
             let info = try parseRelease(from: data, owner: owner, repo: repo)
             if AppVersionComparator.isNewer(info.tagName, than: currentVersion) {
@@ -650,7 +700,7 @@ public enum GitHubUpdateChecker {
                 return .upToDate(currentVersion: currentVersion, latestTag: info.tagName)
             }
         } catch {
-            return .failed("No se pudo comprobar actualizaciones: \(error.localizedDescription)")
+            return .failed(L10n.format(.errGitHubCheckFailedFmt, arguments: [error.localizedDescription], lang: resolvedLang))
         }
     }
 }

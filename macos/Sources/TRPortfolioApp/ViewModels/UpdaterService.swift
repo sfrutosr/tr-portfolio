@@ -53,12 +53,26 @@ final class UpdaterService {
         }
     }
 
+    private static let expectedBundleIdentifier = "es.sergiofrutos.tr-portfolio"
+
     private func performUpdate(asset: GitHubReleaseAsset, release: GitHubReleaseInfo, lang: ResolvedLanguage) async {
+        guard GitHubUpdateChecker.isTrustedDownloadURL(asset.browserDownloadURL),
+              let safeFileName = GitHubUpdateChecker.sanitizeAssetFileName(asset.name) else {
+            state = .failed(L10n.tr(.updaterUntrustedURL, lang: lang))
+            return
+        }
+
         let fm = FileManager.default
         let workDir = fm.temporaryDirectory
             .appendingPathComponent("TRPortfolio-Update-\(UUID().uuidString)", isDirectory: true)
-        let zipURL = workDir.appendingPathComponent(asset.name)
+        let zipURL = workDir.appendingPathComponent(safeFileName)
         let extractDir = workDir.appendingPathComponent("extracted", isDirectory: true)
+        var keepWorkDir = false
+        defer {
+            if !keepWorkDir {
+                try? fm.removeItem(at: workDir)
+            }
+        }
 
         do {
             try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
@@ -94,9 +108,14 @@ final class UpdaterService {
             switch decision {
             case .manualInstallRequired:
                 // Abrir el `.zip` descargado en Finder para instalación manual segura
-                let revealURL = copyZipToDownloadsIfPossible(zipURL: zipURL, fileName: asset.name) ?? zipURL
-                NSWorkspace.shared.activateFileViewerSelecting([revealURL])
-                state = .manualInstallRequired(zipURL: revealURL)
+                if let copiedToDownloads = copyZipToDownloadsIfPossible(zipURL: zipURL, fileName: safeFileName) {
+                    NSWorkspace.shared.activateFileViewerSelecting([copiedToDownloads])
+                    state = .manualInstallRequired(zipURL: copiedToDownloads)
+                } else {
+                    keepWorkDir = true
+                    NSWorkspace.shared.activateFileViewerSelecting([zipURL])
+                    state = .manualInstallRequired(zipURL: zipURL)
+                }
                 return
 
             case .replaceInPlace(let targetAppURL):
@@ -108,14 +127,13 @@ final class UpdaterService {
                     targetAppURL: targetAppURL,
                     currentPID: ProcessInfo.processInfo.processIdentifier
                 )
+                keepWorkDir = true // el propio apply_update.sh borra workDir tras sustituir y relanzar
                 try? await Task.sleep(nanoseconds: 150_000_000)
                 terminateCurrentAppReliably()
             }
         } catch is CancellationError {
-            try? fm.removeItem(at: workDir)
             state = .idle
         } catch {
-            try? fm.removeItem(at: workDir)
             state = .failed(L10n.format(.updaterDownloadFailedFmt, arguments: [error.localizedDescription], lang: lang))
         }
     }
@@ -186,10 +204,11 @@ final class UpdaterService {
         ) else {
             return nil
         }
-        if let exact = items.first(where: { $0.lastPathComponent == "TR Portfolio.app" }) {
-            return exact
+        let candidates = items.filter { $0.pathExtension.lowercased() == "app" }
+        let ordered = candidates.sorted { lhs, _ in lhs.lastPathComponent == "TR Portfolio.app" }
+        return ordered.first { url in
+            Bundle(url: url)?.bundleIdentifier == Self.expectedBundleIdentifier
         }
-        return items.first(where: { $0.pathExtension.lowercased() == "app" })
     }
 
     private func copyZipToDownloadsIfPossible(zipURL: URL, fileName: String) -> URL? {

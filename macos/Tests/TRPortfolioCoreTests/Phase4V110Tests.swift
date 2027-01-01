@@ -13,12 +13,14 @@ struct Phase4V110Tests {
         return df.date(from: iso)!
     }
 
-    @Test("Modo Privacidad oculta importes en EUR pero mantiene porcentajes visibles")
+    @Test("Modo Privacidad oculta importes en EUR y participaciones pero mantiene porcentajes visibles")
     func privacyFormatting() {
-        #expect(TRFormatters.formatEUR(3471.12, privacy: false) == "3.471,12\u{00A0}€")
-        #expect(TRFormatters.formatEUR(3471.12, privacy: true) == "••••\u{00A0}€")
-        #expect(TRFormatters.formatSignedEUR(255.43, privacy: true) == "••••\u{00A0}€")
-        #expect(TRFormatters.formatPercent(7.94, signed: true) == "+7,94 %")
+        #expect(TRFormatters.formatEUR(1234.56, privacy: false) == "1.234,56\u{00A0}€")
+        #expect(TRFormatters.formatEUR(1234.56, privacy: true) == "••••\u{00A0}€")
+        #expect(TRFormatters.formatSignedEUR(125.50, privacy: true) == "••••\u{00A0}€")
+        #expect(TRFormatters.formatShares(12.345, privacy: false) == "12,345")
+        #expect(TRFormatters.formatShares(12.345, privacy: true) == "••••")
+        #expect(TRFormatters.formatPercent(10.25, signed: true) == "+10,25 %")
     }
 
     @Test("Benchmark normaliza al inicio del rango (0 % en t=0) y calcula rendimiento equivalente sin NaN")

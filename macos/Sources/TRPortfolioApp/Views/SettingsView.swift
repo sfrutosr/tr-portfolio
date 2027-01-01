@@ -295,24 +295,35 @@ struct SettingsView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 HStack(spacing: 6) {
-                                    TextField("10000", text: $goalAmountText)
-                                        .textFieldStyle(.roundedBorder)
-                                        .monospacedDigit()
-                                        .frame(width: 130)
-                                        .onChange(of: goalAmountText) { _, newValue in
-                                            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                                            if trimmed.isEmpty {
-                                                coordinator.portfolioGoalAmount = 0
-                                            } else {
-                                                let parsed = CSVImporter.parseNumber(trimmed)
-                                                if parsed.isFinite && parsed >= 0 {
-                                                    coordinator.portfolioGoalAmount = parsed
+                                    if coordinator.privacyMode {
+                                        Text(l10n.eur(coordinator.portfolioGoalAmount, privacy: true))
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.secondary)
+                                            .monospacedDigit()
+                                            .frame(width: 130, alignment: .leading)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                                    } else {
+                                        TextField("10000", text: $goalAmountText)
+                                            .textFieldStyle(.roundedBorder)
+                                            .monospacedDigit()
+                                            .frame(width: 130)
+                                            .onChange(of: goalAmountText) { _, newValue in
+                                                let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                                                if trimmed.isEmpty {
+                                                    coordinator.portfolioGoalAmount = 0
+                                                } else {
+                                                    let parsed = CSVImporter.parseNumber(trimmed)
+                                                    if parsed.isFinite && parsed >= 0 {
+                                                        coordinator.portfolioGoalAmount = parsed
+                                                    }
                                                 }
                                             }
-                                        }
-                                    Text("€")
-                                        .font(.body.weight(.medium))
-                                        .foregroundStyle(.secondary)
+                                        Text("€")
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }

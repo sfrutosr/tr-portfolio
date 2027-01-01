@@ -192,7 +192,7 @@ struct FiscalidadView: View {
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                                    Text(l10n.shares(row.participaciones))
+                                    Text(l10n.shares(row.participaciones, privacy: privacy))
                                         .monospacedDigit()
                                         .frame(width: 96, alignment: .trailing)
 

@@ -1,4 +1,4 @@
-# TR Portfolio — App nativa para macOS (v1.6.1)
+# TR Portfolio — App nativa para macOS (v1.6.3)
 
 Aplicación **100 % nativa para macOS 14+** escrita en **Swift, SwiftUI y Swift Charts**, sin dependencias externas, sin Python y sin servidores de terceros.
 
@@ -31,7 +31,7 @@ swift run TRPortfolioApp
 
 ---
 
-## Empaquetar como `.app` nativa (v1.6.1 Release)
+## Empaquetar como `.app` nativa (v1.6.3 Release)
 
 El script `build_app.sh` compila en modo `release`, ensambla el paquete `build/TR Portfolio.app` (con icono nativo `AppIcon.icns` y firma ad-hoc local) y genera un `.zip` listo para GitHub Releases:
 
@@ -42,11 +42,15 @@ cd macos
 
 Al terminar tendrás:
 - `macos/build/TR Portfolio.app` → arrástralo directamente a `/Applications` o ejecútalo con `open "build/TR Portfolio.app"`.
-- `macos/build/TR-Portfolio-v1.6.1-macOS.zip` → listo para subir a GitHub Releases.
+- `macos/build/TR-Portfolio-v1.6.3-macOS.zip` → listo para subir a GitHub Releases.
 
 ---
 
-## Novedades v1.6.1 y funcionalidades
+## Novedades v1.6.3 y funcionalidades
+
+- **Seguridad del auto-actualizador y Modo Privacidad reforzado:** validación estricta `https://github.com/sfrutosr/tr-portfolio/releases/...` en descargas y enlaces, sanitización de nombres de asset, verificación de `CFBundleIdentifier` antes de sustituir el `.app`, limpieza garantizada de temporales, ocultación de participaciones (`shares`) y objetivo en Modo Privacidad (`⌘P`) y errores internos localizados en `ES`/`EN`.
+
+- **Gestión y eliminación segura de perfiles (`ProfileManager`):** elimina perfiles desde **Ajustes → General (`⌘,`)** o desde la toolbar con confirmación explícita, protección del último perfil, limpieza completa de transacciones/notas/caché huérfana y opción automática de eliminar `Demo Portfolio` al salir del modo Demo.
 
 - **Auto-actualizador nativo en un clic (`UpdaterService`):** descarga el `.zip` del release oficial mostrando progreso, descomprime con `/usr/bin/ditto`, sustituye la app al cerrarse, limpia cuarentena (`xattr -cr`) y relanza automáticamente (o revela el `.zip` en Finder si la ubicación es de solo lectura).
 

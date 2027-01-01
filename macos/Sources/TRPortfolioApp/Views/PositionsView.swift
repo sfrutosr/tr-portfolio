@@ -324,7 +324,7 @@ struct PositionsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(l10n.shares(pos.participaciones))
+                Text(l10n.shares(pos.participaciones, privacy: privacy))
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
                 Text(l10n.t(.avgPricePrefixFmt, l10n.eur(pos.precioMedioCompra)))

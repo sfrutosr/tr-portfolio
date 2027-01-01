@@ -11,7 +11,7 @@ struct CSVImporterTests {
         #expect(abs(CSVImporter.parseNumber("-15,50 €") - (-15.5)) < 1e-9)
         #expect(abs(CSVImporter.parseNumber("1.234,56") - 1234.56) < 1e-9)
         #expect(abs(CSVImporter.parseNumber("1,234.56") - 1234.56) < 1e-9)
-        #expect(abs(CSVImporter.parseNumber("0.0066660000") - 0.006666) < 1e-10)
+        #expect(abs(CSVImporter.parseNumber("0.0125000000") - 0.0125) < 1e-10)
         #expect(CSVImporter.parseNumber("") == 0)
     }
 
@@ -20,7 +20,7 @@ struct CSVImporterTests {
         let csv = """
         transaction_id,date,category,type,status,asset_class,name,symbol,shares,price,amount,fee,tax,currency
         tx-1,2026-01-10T09:15:00+0100,TRADING,BUY,EXECUTED,FUND,"iShares Core S&P 500, UCITS",IE00B5BMR087,1.5,500.00,-750.00,-1.00,0.00,EUR
-        tx-2,2026-01-12T10:00:00+0100,CRYPTO,TRANSFER,EXECUTED,CRYPTO,"Bitcoin",BTC,0.0066660000,55033.37,,0.00,0.00,EUR
+        tx-2,2026-01-12T10:00:00+0100,CRYPTO,TRANSFER,EXECUTED,CRYPTO,"Bitcoin",BTC,0.0125000000,50000.00,,0.00,0.00,EUR
         tx-3,2026-01-15T12:00:00+0100,OTHER,CARD_TRANSACTION,EXECUTED,CASH,"Supermercado",,0,0,-42.10,0.00,0.00,EUR
         tx-4,2026-01-16T08:00:00+0100,CASH,CUSTOMER_INBOUND,EXECUTED,CASH,"Transferencia SEPA",,0,0,500.00,0.00,0.00,EUR
         tx-5,2026-01-17T09:00:00+0100,TRADING,BUY,CANCELED,STOCK,"Apple, Inc.",US0378331005,1,200.00,-200.00,0,0,EUR
@@ -38,7 +38,7 @@ struct CSVImporterTests {
         let btc = result.transacciones.first { $0.simbolo == "BTC" }
         #expect(btc != nil)
         #expect(btc?.tipo == .transferIn)
-        #expect(abs((btc?.shares ?? 0) - 0.006666) < 1e-10)
+        #expect(abs((btc?.shares ?? 0) - 0.0125) < 1e-10)
         #expect(btc?.amount == 0)
 
         #expect(result.simbolosInversionUnicos == ["BTC", "IE00B5BMR087", "US0378331005"])

@@ -153,7 +153,7 @@ final class PortfolioCoordinator {
     let updaterService = UpdaterService()
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.2"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.3"
     }
 
     private var repository: LocalPortfolioRepository
@@ -274,7 +274,7 @@ final class PortfolioCoordinator {
         do {
             try repository.save(database)
         } catch {
-            errorMessage = "No se pudo guardar en disco: \(error.localizedDescription)"
+            errorMessage = L10n.format(.errDiskSaveFailedFmt, arguments: [error.localizedDescription], lang: activeLang)
         }
     }
 
@@ -521,7 +521,7 @@ final class PortfolioCoordinator {
                 readIssues.append(CSVRowIssue(
                     fileName: url.lastPathComponent,
                     lineNumber: 1,
-                    reason: "No se pudo leer el archivo UTF-8: \(error.localizedDescription)",
+                    reason: L10n.format(.errCSVReadFailedFmt, arguments: [error.localizedDescription], lang: activeLang),
                     rawSummary: url.lastPathComponent
                 ))
             }

@@ -49,8 +49,8 @@ final class LocalizationManager {
         TRFormatters.formatPercent(value, signed: signed, lang: resolved)
     }
 
-    func shares(_ value: Double) -> String {
-        TRFormatters.formatShares(value, lang: resolved)
+    func shares(_ value: Double, privacy: Bool = false) -> String {
+        TRFormatters.formatShares(value, privacy: privacy, lang: resolved)
     }
 
     func date(_ isoDate: String?) -> String {

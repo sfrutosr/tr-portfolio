@@ -108,8 +108,8 @@ final class UpdaterService {
                     targetAppURL: targetAppURL,
                     currentPID: ProcessInfo.processInfo.processIdentifier
                 )
-                try? await Task.sleep(nanoseconds: 180_000_000)
-                NSApp.terminate(nil)
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                terminateCurrentAppReliably()
             }
         } catch is CancellationError {
             try? fm.removeItem(at: workDir)
@@ -229,12 +229,16 @@ final class UpdaterService {
         BACKUP_APP=\(shellQuote(backupAppURL.path))
         WORK_DIR=\(shellQuote(workDir.path))
 
-        # Esperar a que el proceso actual finalice (máx. 15 s)
+        # Esperar a que el proceso actual finalice (hasta 5 s) y cerrar limpiamente si quedara bloqueado
         WAITED=0
         while kill -0 "$OLD_PID" 2>/dev/null; do
-          sleep 0.2
+          sleep 0.15
           WAITED=$((WAITED + 1))
-          if [ "$WAITED" -ge 75 ]; then
+          if [ "$WAITED" -eq 33 ]; then
+            kill -TERM "$OLD_PID" 2>/dev/null || true
+          elif [ "$WAITED" -ge 50 ]; then
+            kill -KILL "$OLD_PID" 2>/dev/null || true
+            sleep 0.2
             break
           fi
         done
@@ -245,7 +249,7 @@ final class UpdaterService {
           if mv "$NEW_APP" "$TARGET_APP"; then
             /usr/bin/xattr -cr "$TARGET_APP" 2>/dev/null || true
             /usr/bin/touch "$TARGET_APP" 2>/dev/null || true
-            /usr/bin/open -n "$TARGET_APP"
+            /usr/bin/open "$TARGET_APP"
             rm -rf "$WORK_DIR"
             exit 0
           else
@@ -261,12 +265,27 @@ final class UpdaterService {
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
 
+        // Desacoplar completamente del proceso padre para que sobreviva al cierre inmediato
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-        proc.arguments = [scriptURL.path]
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/nohup")
+        proc.arguments = ["/bin/sh", scriptURL.path]
         proc.standardInput = FileHandle.nullDevice
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice
         try proc.run()
+    }
+
+    /// Cierra cualquier hoja modal abierta (que en AppKit bloquea `NSApp.terminate`) y fuerza salida limpia.
+    private func terminateCurrentAppReliably() {
+        for window in NSApp.windows {
+            for sheet in window.sheets {
+                window.endSheet(sheet)
+            }
+            window.orderOut(nil)
+        }
+        NSApp.terminate(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            exit(0)
+        }
     }
 }

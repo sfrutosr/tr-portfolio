@@ -230,7 +230,7 @@ struct UpdateCheckSheet: View {
 
                     if !release.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         ScrollView {
-                            Text(release.body)
+                            Text(formattedReleaseNotes(release.body))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -420,5 +420,20 @@ struct UpdateCheckSheet: View {
             return "\(r) / \(fmt.string(fromByteCount: expected))"
         }
         return r
+    }
+
+    private func formattedReleaseNotes(_ raw: String) -> AttributedString {
+        let cleaned = raw
+            .replacingOccurrences(of: "### ", with: "")
+            .replacingOccurrences(of: "## ", with: "")
+            .replacingOccurrences(of: "---", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let parsed = try? AttributedString(
+            markdown: cleaned,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        ) {
+            return parsed
+        }
+        return AttributedString(cleaned)
     }
 }

@@ -53,15 +53,31 @@ struct MainWindowView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .trDetailGlassBackdrop()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if coordinator.isDemoMode {
+                    demoModeBanner
+                }
+            }
             .safeAreaInset(edge: .bottom) {
                 if coordinator.statusMessage != nil || coordinator.errorMessage != nil {
                     statusFooterBar
                 }
             }
             .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
-                handleFileDrop(providers: providers)
+                guard !coordinator.isDemoMode else { return false }
+                return handleFileDrop(providers: providers)
             }
         }
+        .overlay {
+            if coordinator.showCommandPalette {
+                CommandPaletteView {
+                    coordinator.showCommandPalette = false
+                }
+                .transition(.opacity)
+                .zIndex(50)
+            }
+        }
+        .animation(.easeOut(duration: 0.14), value: coordinator.showCommandPalette)
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 profileSelectorMenu
@@ -84,7 +100,7 @@ struct MainWindowView: View {
                     Label(l10n.t(.toolbarImportCSV), systemImage: "square.and.arrow.down")
                         .labelStyle(.titleAndIcon)
                 }
-                .disabled(activeProfile == nil || coordinator.isWorking)
+                .disabled(activeProfile == nil || coordinator.isWorking || coordinator.isDemoMode)
                 .help(l10n.t(.toolbarImportCSVHelp))
 
                 Button {
@@ -107,6 +123,28 @@ struct MainWindowView: View {
                 .help(l10n.t(.toolbarRefreshHelp))
 
                 Menu {
+                    Button {
+                        coordinator.showCommandPalette = true
+                    } label: {
+                        Label(l10n.t(.menuCommandPalette), systemImage: "command")
+                    }
+
+                    if coordinator.isDemoMode {
+                        Button {
+                            coordinator.salirModoDemo()
+                        } label: {
+                            Label(l10n.t(.menuExitDemo), systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                    } else {
+                        Button {
+                            coordinator.solicitarModoDemo()
+                        } label: {
+                            Label(l10n.t(.menuLoadDemo), systemImage: "sparkles.rectangle.stack")
+                        }
+                    }
+
+                    Divider()
+
                     Button {
                         Task {
                             await coordinator.actualizarPrecios(perfil: activeProfile, forzarReResolucion: true)
@@ -232,6 +270,22 @@ struct MainWindowView: View {
                 }
             )
         }
+        .sheet(item: $bindableCoordinator.quickOpenDetailPosition) { pos in
+            if let perfil = activeProfile {
+                AssetDetailSheet(perfil: perfil, position: pos)
+            }
+        }
+        .alert(
+            l10n.t(.demoConfirmTitle),
+            isPresented: $bindableCoordinator.showDemoConfirmationAlert
+        ) {
+            Button(l10n.t(.commonCancel), role: .cancel) {}
+            Button(l10n.t(.demoConfirmProceed)) {
+                coordinator.activarModoDemo()
+            }
+        } message: {
+            Text(l10n.t(.demoConfirmMessage))
+        }
         .task {
             await coordinator.triggerAutoRefreshIfNeeded()
         }
@@ -329,9 +383,57 @@ struct MainWindowView: View {
                     coordinator.showRestoreBackupSheet = true
                 }
                 .buttonStyle(.bordered)
+
+                Button {
+                    coordinator.activarModoDemo()
+                } label: {
+                    Label(l10n.t(.demoLoadButton), systemImage: "sparkles.rectangle.stack")
+                }
+                .buttonStyle(.bordered)
             }
         }
         .padding(32)
+    }
+
+    private var demoModeBanner: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles.rectangle.stack")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(TRTheme.emerald)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(l10n.t(.demoBannerTitleFmt, coordinator.database.transacciones.count))
+                        .font(.caption.weight(.semibold))
+                    Text(l10n.t(.demoBannerSubtitle))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            Button {
+                coordinator.salirModoDemo()
+            } label: {
+                Text(l10n.t(.demoExitButton))
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(TRTheme.emerald, in: Capsule())
+                    .foregroundStyle(Color.white)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 8)
+        .background(.thinMaterial)
+        .overlay(alignment: .bottom) {
+            Divider().opacity(TRTheme.subtleDividerOpacity)
+        }
     }
 
     private var statusFooterBar: some View {

@@ -282,10 +282,20 @@ struct PositionsView: View {
     private func positionRow(_ pos: PosicionAgregada) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(pos.nombre)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 6) {
+                    Text(pos.nombre)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if coordinator.tieneNotaActivo(perfil: perfil, simbolo: pos.simbolo) {
+                        let notePreview = coordinator.notaActivo(perfil: perfil, simbolo: pos.simbolo)
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        Image(systemName: "note.text")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(TRTheme.emerald)
+                            .help(l10n.t(.positionsHasNoteTooltipFmt, String(notePreview.prefix(160))))
+                    }
+                }
                 HStack(spacing: 5) {
                     Text(pos.tickerYahoo.isEmpty ? pos.simbolo : "\(pos.simbolo) · \(pos.tickerYahoo)")
                         .font(.caption.monospaced())

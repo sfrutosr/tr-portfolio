@@ -789,10 +789,20 @@ struct OverviewView: View {
 
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(pos.nombre)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 5) {
+                    Text(pos.nombre)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if coordinator.tieneNotaActivo(perfil: perfil, simbolo: pos.simbolo) {
+                        let notePreview = coordinator.notaActivo(perfil: perfil, simbolo: pos.simbolo)
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        Image(systemName: "note.text")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(TRTheme.emerald)
+                            .help(l10n.t(.positionsHasNoteTooltipFmt, String(notePreview.prefix(160))))
+                    }
+                }
 
                 HStack(spacing: 5) {
                     Text(pos.tickerYahoo.isEmpty ? pos.simbolo : pos.tickerYahoo)
@@ -1305,10 +1315,21 @@ struct OverviewView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
-            Button(l10n.t(.overviewImportCSVButton)) {
-                onImportTap()
+            HStack(spacing: 10) {
+                Button(l10n.t(.overviewImportCSVButton)) {
+                    onImportTap()
+                }
+                .buttonStyle(.borderedProminent)
+
+                if !coordinator.isDemoMode {
+                    Button {
+                        coordinator.solicitarModoDemo()
+                    } label: {
+                        Label(l10n.t(.demoLoadButton), systemImage: "sparkles.rectangle.stack")
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
-            .buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity)
         .padding(44)

@@ -561,6 +561,39 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case simulatorTooltipColTotal
     case simulatorTooltipColNominal
     case simulatorInflationActiveDisclaimer
+
+    // v1.6.0 — Cartera Demo, Notas por activo y Paleta de Comandos (⌘K)
+    case menuLoadDemo
+    case menuExitDemo
+    case menuCommandPalette
+    case demoBannerTitleFmt
+    case demoBannerSubtitle
+    case demoExitButton
+    case demoLoadButton
+    case demoConfirmTitle
+    case demoConfirmMessage
+    case demoConfirmProceed
+    case demoStatusLoadedFmt
+    case demoStatusExited
+    case detailNotesTitle
+    case detailNotesSubtitle
+    case detailNotesPlaceholder
+    case detailNotesSaved
+    case detailNotesClear
+    case positionsHasNoteTooltipFmt
+    case cmdPalettePlaceholder
+    case cmdPaletteEmptyTitle
+    case cmdPaletteSectionAssets
+    case cmdPaletteSectionNavigation
+    case cmdPaletteSectionActions
+    case cmdPaletteActionRefresh
+    case cmdPaletteActionImportCSV
+    case cmdPaletteActionTogglePrivacy
+    case cmdPaletteActionSwitchLanguage
+    case cmdPaletteActionLoadDemo
+    case cmdPaletteActionExitDemo
+    case cmdPaletteNavSettings
+    case cmdPaletteFooterHint
 }
 
 /// Diccionario centralizado bilingüe (Español / Inglés) en Swift puro.
@@ -1096,7 +1129,39 @@ public enum L10n {
         .simulatorTooltipColInterest: "Interés",
         .simulatorTooltipColTotal: "Total",
         .simulatorTooltipColNominal: "Nominal",
-        .simulatorInflationActiveDisclaimer: "Simulación ajustada a una inflación constante del 2,5 % anual (poder adquisitivo equivalente en euros de hoy). No incluye impuestos."
+        .simulatorInflationActiveDisclaimer: "Simulación ajustada a una inflación constante del 2,5 % anual (poder adquisitivo equivalente en euros de hoy). No incluye impuestos.",
+
+        .menuLoadDemo: "Cargar cartera de ejemplo (Demo)",
+        .menuExitDemo: "Salir del modo Demo",
+        .menuCommandPalette: "Paleta de comandos…",
+        .demoBannerTitleFmt: "Modo Demo activo · %d operaciones (2024–2026)",
+        .demoBannerSubtitle: "Tu cartera real está intacta y no se modifica mientras exploras la demo.",
+        .demoExitButton: "Salir del modo Demo",
+        .demoLoadButton: "Probar cartera Demo",
+        .demoConfirmTitle: "¿Activar el modo Demo?",
+        .demoConfirmMessage: "Se abrirá una cartera de ejemplo aislada (+60 operaciones entre 2024 y 2026). Tu cartera real no se borrará ni modificará y podrás volver en cualquier momento.",
+        .demoConfirmProceed: "Abrir modo Demo",
+        .demoStatusLoadedFmt: "Modo Demo activado (%d operaciones de ejemplo · 2024–2026).",
+        .demoStatusExited: "Has salido del modo Demo y vuelto a tu cartera real.",
+        .detailNotesTitle: "Notas / Tesis de inversión",
+        .detailNotesSubtitle: "Guardado automático local en este perfil",
+        .detailNotesPlaceholder: "Escribe aquí tus motivos de compra, precio objetivo mental, riesgos o recordatorios…",
+        .detailNotesSaved: "Guardado",
+        .detailNotesClear: "Borrar nota",
+        .positionsHasNoteTooltipFmt: "Nota: %@",
+        .cmdPalettePlaceholder: "Buscar comando o activo (nombre, ticker o ISIN)…",
+        .cmdPaletteEmptyTitle: "Sin resultados para tu búsqueda.",
+        .cmdPaletteSectionAssets: "ACTIVOS EN CARTERA",
+        .cmdPaletteSectionNavigation: "NAVEGACIÓN",
+        .cmdPaletteSectionActions: "ACCIONES RÁPIDAS",
+        .cmdPaletteActionRefresh: "Actualizar precios",
+        .cmdPaletteActionImportCSV: "Importar CSV de Trade Republic",
+        .cmdPaletteActionTogglePrivacy: "Alternar Modo Privacidad",
+        .cmdPaletteActionSwitchLanguage: "Cambiar idioma a English",
+        .cmdPaletteActionLoadDemo: "Cargar cartera de ejemplo (Demo)",
+        .cmdPaletteActionExitDemo: "Salir del modo Demo",
+        .cmdPaletteNavSettings: "Ajustes",
+        .cmdPaletteFooterHint: "↑↓ Navegar · ↵ Ejecutar · Esc Cerrar"
     ]
 
     // MARK: - English Table (EN)
@@ -1599,6 +1664,38 @@ public enum L10n {
         .simulatorTooltipColInterest: "Interest",
         .simulatorTooltipColTotal: "Total",
         .simulatorTooltipColNominal: "Nominal",
-        .simulatorInflationActiveDisclaimer: "Simulation adjusted for a constant 2.5% annual inflation rate (purchasing power in today's euros). Does not include taxes."
+        .simulatorInflationActiveDisclaimer: "Simulation adjusted for a constant 2.5% annual inflation rate (purchasing power in today's euros). Does not include taxes.",
+
+        .menuLoadDemo: "Load Sample Portfolio (Demo)",
+        .menuExitDemo: "Exit Demo Mode",
+        .menuCommandPalette: "Command Palette…",
+        .demoBannerTitleFmt: "Demo Mode Active · %d transactions (2024–2026)",
+        .demoBannerSubtitle: "Your real portfolio is safe and untouched while exploring the demo.",
+        .demoExitButton: "Exit Demo Mode",
+        .demoLoadButton: "Try Demo Portfolio",
+        .demoConfirmTitle: "Enter Demo Mode?",
+        .demoConfirmMessage: "An isolated sample portfolio (60+ transactions from 2024 to 2026) will open. Your real portfolio will never be overwritten and you can return at any time.",
+        .demoConfirmProceed: "Open Demo Mode",
+        .demoStatusLoadedFmt: "Demo Mode enabled (%d sample transactions · 2024–2026).",
+        .demoStatusExited: "Exited Demo Mode and returned to your real portfolio.",
+        .detailNotesTitle: "Notes / Investment Thesis",
+        .detailNotesSubtitle: "Auto-saved locally for this profile",
+        .detailNotesPlaceholder: "Write your investment thesis, mental price target, risks or reminders…",
+        .detailNotesSaved: "Saved",
+        .detailNotesClear: "Clear note",
+        .positionsHasNoteTooltipFmt: "Note: %@",
+        .cmdPalettePlaceholder: "Search command or asset (name, ticker or ISIN)…",
+        .cmdPaletteEmptyTitle: "No results match your query.",
+        .cmdPaletteSectionAssets: "PORTFOLIO ASSETS",
+        .cmdPaletteSectionNavigation: "NAVIGATION",
+        .cmdPaletteSectionActions: "QUICK ACTIONS",
+        .cmdPaletteActionRefresh: "Refresh Prices",
+        .cmdPaletteActionImportCSV: "Import Trade Republic CSV",
+        .cmdPaletteActionTogglePrivacy: "Toggle Privacy Mode",
+        .cmdPaletteActionSwitchLanguage: "Switch language to Español",
+        .cmdPaletteActionLoadDemo: "Load Sample Portfolio (Demo)",
+        .cmdPaletteActionExitDemo: "Exit Demo Mode",
+        .cmdPaletteNavSettings: "Settings",
+        .cmdPaletteFooterHint: "↑↓ Navigate · ↵ Run · Esc Close"
     ]
 }

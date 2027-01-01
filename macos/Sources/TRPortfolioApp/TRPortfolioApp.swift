@@ -69,7 +69,17 @@ struct TRPortfolioApp: App {
                     coordinator.showImportCSVSheet = true
                 }
                 .keyboardShortcut("i", modifiers: [.command])
-                .disabled(coordinator.activeProfile == nil || coordinator.isWorking)
+                .disabled(coordinator.activeProfile == nil || coordinator.isWorking || coordinator.isDemoMode)
+
+                if coordinator.isDemoMode {
+                    Button(localization.t(.menuExitDemo)) {
+                        coordinator.salirModoDemo()
+                    }
+                } else {
+                    Button(localization.t(.menuLoadDemo)) {
+                        coordinator.solicitarModoDemo()
+                    }
+                }
 
                 Divider()
 
@@ -100,6 +110,13 @@ struct TRPortfolioApp: App {
                     }
                     .keyboardShortcut(section.shortcutKey, modifiers: [.command])
                 }
+
+                Divider()
+
+                Button(localization.t(.menuCommandPalette)) {
+                    coordinator.showCommandPalette.toggle()
+                }
+                .keyboardShortcut("k", modifiers: [.command])
 
                 Divider()
 

@@ -107,6 +107,7 @@ final class PortfolioCoordinator {
 
     var portfolioGoalAmount: Double {
         didSet {
+            guard !isDemoMode else { return }
             let safe = (portfolioGoalAmount.isFinite && portfolioGoalAmount > 0) ? portfolioGoalAmount : 0
             UserDefaults.standard.set(safe, forKey: Self.portfolioGoalAmountKey)
         }
@@ -114,12 +115,25 @@ final class PortfolioCoordinator {
 
     var portfolioGoalName: String {
         didSet {
+            guard !isDemoMode else { return }
             UserDefaults.standard.set(portfolioGoalName, forKey: Self.portfolioGoalNameKey)
         }
     }
 
     var marketTickerQuotes: [MarketTickerQuote] = []
     var isLoadingMarketTicker: Bool = false
+
+    // Modo Demo aislado en memoria (v1.6.0 — nunca sobrescribe portfolio-store.json)
+    var isDemoMode: Bool = false
+    var showDemoConfirmationAlert: Bool = false
+    private var realDatabaseBackup: PortfolioDatabase?
+    private var realProfileIDBackup: UUID?
+    private var realGoalAmountBackup: Double?
+    private var realGoalNameBackup: String?
+
+    // Paleta de comandos ⌘K y apertura rápida de detalle de activo (v1.6.0)
+    var showCommandPalette: Bool = false
+    var quickOpenDetailPosition: PosicionAgregada?
 
     // Triggers compartidos entre la barra de menús Archivo/Ver y MainWindowView
     var showImportCSVSheet: Bool = false
@@ -137,7 +151,7 @@ final class PortfolioCoordinator {
     var showUpdateResultSheet: Bool = false
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.5.2"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.0"
     }
 
     private var repository: LocalPortfolioRepository
@@ -254,11 +268,93 @@ final class PortfolioCoordinator {
     }
 
     private func persist() {
+        guard !isDemoMode else { return }
         do {
             try repository.save(database)
         } catch {
             errorMessage = "No se pudo guardar en disco: \(error.localizedDescription)"
         }
+    }
+
+    // MARK: - Modo Demo aislado en memoria (v1.6.0)
+
+    /// Solicita activar el modo Demo. Si el usuario ya tiene datos reales, muestra confirmación previa;
+    /// si la cartera está vacía, entra directamente sin sobrescribir nada en disco.
+    func solicitarModoDemo() {
+        guard !isDemoMode else { return }
+        let hasRealData = !database.perfiles.isEmpty && !database.transacciones.isEmpty
+        if hasRealData {
+            showDemoConfirmationAlert = true
+        } else {
+            activarModoDemo()
+        }
+    }
+
+    /// Activa el modo Demo con +60 operaciones (2024–2026) completamente aislado en memoria.
+    func activarModoDemo() {
+        guard !isDemoMode else { return }
+        realDatabaseBackup = database
+        realProfileIDBackup = selectedProfileID
+        realGoalAmountBackup = portfolioGoalAmount
+        realGoalNameBackup = portfolioGoalName
+
+        let bundle = DemoPortfolioGenerator.generate(lang: activeLang)
+        isDemoMode = true
+        database = bundle.database
+        selectedProfileID = bundle.perfil.id
+        portfolioGoalAmount = bundle.goalAmountEur
+        portfolioGoalName = bundle.goalName
+        ultimaActualizacionPrecios = Date()
+        errorMessage = nil
+        statusMessage = L10n.format(.demoStatusLoadedFmt, arguments: [bundle.database.transacciones.count], lang: activeLang)
+    }
+
+    /// Sale del modo Demo y restaura intacta la cartera real del usuario.
+    func salirModoDemo() {
+        guard isDemoMode else { return }
+        let restoredDB = realDatabaseBackup ?? repository.load()
+        let restoredProfileID = realProfileIDBackup ?? restoredDB.perfiles.first?.id
+        let restoredGoalAmt = realGoalAmountBackup ?? UserDefaults.standard.double(forKey: Self.portfolioGoalAmountKey)
+        let restoredGoalName = realGoalNameBackup ?? (UserDefaults.standard.string(forKey: Self.portfolioGoalNameKey) ?? "")
+
+        database = restoredDB
+        selectedProfileID = restoredProfileID
+        isDemoMode = false
+        portfolioGoalAmount = restoredGoalAmt
+        portfolioGoalName = restoredGoalName
+        realDatabaseBackup = nil
+        realProfileIDBackup = nil
+        realGoalAmountBackup = nil
+        realGoalNameBackup = nil
+        ultimaActualizacionPrecios = restoredDB.mapeos.compactMap(\.ultimaActualizacion).max()
+        errorMessage = nil
+        statusMessage = L10n.tr(.demoStatusExited, lang: activeLang)
+    }
+
+    // MARK: - Notas / Diario de inversión por activo (v1.6.0)
+
+    func notaActivo(perfil: Perfil, simbolo: String) -> String {
+        let sym = simbolo.uppercased()
+        return database.notasActivos.first { $0.perfilID == perfil.id && $0.simbolo == sym }?.texto ?? ""
+    }
+
+    func tieneNotaActivo(perfil: Perfil, simbolo: String) -> Bool {
+        !notaActivo(perfil: perfil, simbolo: simbolo)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty
+    }
+
+    func guardarNotaActivo(perfil: Perfil, simbolo: String, texto: String) {
+        let sym = simbolo.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !sym.isEmpty else { return }
+        let trimmed = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        database.notasActivos.removeAll { $0.perfilID == perfil.id && $0.simbolo == sym }
+        if !trimmed.isEmpty {
+            database.notasActivos.append(
+                NotaActivo(perfilID: perfil.id, simbolo: sym, texto: texto, fechaActualizacion: Date())
+            )
+        }
+        persist()
     }
 
     func crearPerfil(nombre: String, colorHex: String = "#00B464") -> Perfil? {
@@ -987,7 +1083,7 @@ final class PortfolioCoordinator {
     // MARK: - Backup / Restauración (.json)
 
     func crearDocumentoBackup() throws -> PortfolioBackupDocument {
-        try PortfolioBackupDocument(database: database)
+        try PortfolioBackupDocument(database: realDatabaseBackup ?? database)
     }
 
     func restaurarBackup(desde url: URL) {

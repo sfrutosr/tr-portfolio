@@ -159,3 +159,24 @@ public struct ConfiguracionAlertaRebalanceo: Codable, Hashable, Sendable {
         self.ultimaNotificacionPorSimbolo = ultimaNotificacionPorSimbolo
     }
 }
+
+/// Nota personal / tesis de inversión asociada a un perfil y a un activo concreto (`ISIN`/símbolo).
+public struct NotaActivo: Identifiable, Codable, Hashable, Sendable {
+    public var id: String { "\(perfilID.uuidString)|\(simbolo)" }
+    public let perfilID: UUID
+    public let simbolo: String
+    public var texto: String
+    public var fechaActualizacion: Date
+
+    public init(
+        perfilID: UUID,
+        simbolo: String,
+        texto: String,
+        fechaActualizacion: Date = Date()
+    ) {
+        self.perfilID = perfilID
+        self.simbolo = simbolo.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        self.texto = texto
+        self.fechaActualizacion = fechaActualizacion
+    }
+}

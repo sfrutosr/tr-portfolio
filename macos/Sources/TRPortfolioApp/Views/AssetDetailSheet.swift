@@ -16,6 +16,11 @@ struct AssetDetailSheet: View {
     @ViewState private var newAlertCondition: CondicionAlertaPrecio = .porDebajo
     @ViewState private var newAlertPriceText: String = ""
     @ViewState private var alertError: String?
+    @ViewState private var noteText: String = ""
+    @ViewState private var noteLoaded: Bool = false
+    @ViewState private var showNoteSavedBadge: Bool = false
+    @ViewState private var noteDebounceTask: Task<Void, Never>?
+    @FocusState private var isNoteFocused: Bool
 
     private var privacy: Bool { coordinator.privacyMode }
 
@@ -282,6 +287,8 @@ struct AssetDetailSheet: View {
 
                     assetTypeAndAlertsSection
 
+                    assetNotesSection
+
                     VStack(spacing: 0) {
                         HStack {
                             Text(l10n.t(.detailMovementsTitleFmt, movs.count))
@@ -383,6 +390,113 @@ struct AssetDetailSheet: View {
         }
         .frame(minWidth: 740, idealWidth: 800, minHeight: 620, idealHeight: 690)
         .background(.ultraThinMaterial)
+        .onAppear {
+            if !noteLoaded {
+                noteLoaded = true
+                noteText = coordinator.notaActivo(perfil: perfil, simbolo: position.simbolo)
+            }
+        }
+        .onDisappear {
+            noteDebounceTask?.cancel()
+            if noteLoaded {
+                coordinator.guardarNotaActivo(perfil: perfil, simbolo: position.simbolo, texto: noteText)
+            }
+        }
+    }
+
+    // MARK: - Notas / Tesis de Inversión (v1.6.0)
+
+    private var assetNotesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Label(l10n.t(.detailNotesTitle), systemImage: "note.text")
+                    .font(.subheadline.weight(.semibold))
+
+                Spacer()
+
+                if showNoteSavedBadge {
+                    TRBadgePill(text: l10n.t(.detailNotesSaved), color: TRTheme.positive(colorScheme))
+                        .transition(.opacity)
+                }
+
+                if !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button(l10n.t(.detailNotesClear)) {
+                        noteDebounceTask?.cancel()
+                        noteText = ""
+                        coordinator.guardarNotaActivo(perfil: perfil, simbolo: position.simbolo, texto: "")
+                        flashNoteSaved()
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption2)
+                }
+            }
+
+            ZStack(alignment: .topLeading) {
+                if noteText.isEmpty {
+                    Text(l10n.t(.detailNotesPlaceholder))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary.opacity(0.7))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 9)
+                        .allowsHitTesting(false)
+                }
+
+                TextEditor(text: $noteText)
+                    .font(.subheadline)
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
+                    .frame(minHeight: 84, maxHeight: 140)
+                    .focused($isNoteFocused)
+                    .onChange(of: noteText) { _, newVal in
+                        guard noteLoaded else { return }
+                        scheduleNoteSave(newVal)
+                    }
+                    .onChange(of: isNoteFocused) { _, focused in
+                        if !focused && noteLoaded {
+                            noteDebounceTask?.cancel()
+                            coordinator.guardarNotaActivo(perfil: perfil, simbolo: position.simbolo, texto: noteText)
+                            flashNoteSaved()
+                        }
+                    }
+            }
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(
+                        isNoteFocused ? TRTheme.emerald.opacity(0.6) : Color.primary.opacity(0.08),
+                        lineWidth: 1
+                    )
+            )
+
+            Text(l10n.t(.detailNotesSubtitle))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .trCard(cornerRadius: 12, thin: true)
+    }
+
+    private func scheduleNoteSave(_ text: String) {
+        noteDebounceTask?.cancel()
+        noteDebounceTask = Task {
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                coordinator.guardarNotaActivo(perfil: perfil, simbolo: position.simbolo, texto: text)
+                flashNoteSaved()
+            }
+        }
+    }
+
+    private func flashNoteSaved() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            showNoteSavedBadge = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                showNoteSavedBadge = false
+            }
+        }
     }
 
     private var assetTypeAndAlertsSection: some View {

@@ -11,9 +11,10 @@ public struct PortfolioDatabase: Codable, Sendable {
     public var clasificacionesActivos: [ClasificacionActivoOverride]
     public var alertasPrecio: [AlertaPrecio]
     public var alertaRebalanceo: ConfiguracionAlertaRebalanceo
+    public var notasActivos: [NotaActivo]
 
     public init(
-        schemaVersion: Int = 2,
+        schemaVersion: Int = 3,
         perfiles: [Perfil] = [],
         transacciones: [Transaccion] = [],
         mapeos: [ActivoMapeo] = [],
@@ -21,7 +22,8 @@ public struct PortfolioDatabase: Codable, Sendable {
         objetivosRebalanceo: [ObjetivoRebalanceo] = [],
         clasificacionesActivos: [ClasificacionActivoOverride] = [],
         alertasPrecio: [AlertaPrecio] = [],
-        alertaRebalanceo: ConfiguracionAlertaRebalanceo = ConfiguracionAlertaRebalanceo()
+        alertaRebalanceo: ConfiguracionAlertaRebalanceo = ConfiguracionAlertaRebalanceo(),
+        notasActivos: [NotaActivo] = []
     ) {
         self.schemaVersion = schemaVersion
         self.perfiles = perfiles
@@ -32,12 +34,14 @@ public struct PortfolioDatabase: Codable, Sendable {
         self.clasificacionesActivos = clasificacionesActivos
         self.alertasPrecio = alertasPrecio
         self.alertaRebalanceo = alertaRebalanceo
+        self.notasActivos = notasActivos
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, perfiles, transacciones, mapeos
         case ajustesCoste, objetivosRebalanceo
         case clasificacionesActivos, alertasPrecio, alertaRebalanceo
+        case notasActivos
     }
 
     public init(from decoder: Decoder) throws {
@@ -51,6 +55,7 @@ public struct PortfolioDatabase: Codable, Sendable {
         self.clasificacionesActivos = try c.decodeIfPresent([ClasificacionActivoOverride].self, forKey: .clasificacionesActivos) ?? []
         self.alertasPrecio = try c.decodeIfPresent([AlertaPrecio].self, forKey: .alertasPrecio) ?? []
         self.alertaRebalanceo = try c.decodeIfPresent(ConfiguracionAlertaRebalanceo.self, forKey: .alertaRebalanceo) ?? ConfiguracionAlertaRebalanceo()
+        self.notasActivos = try c.decodeIfPresent([NotaActivo].self, forKey: .notasActivos) ?? []
     }
 }
 

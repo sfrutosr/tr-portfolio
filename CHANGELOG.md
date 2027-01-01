@@ -4,6 +4,19 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.6.0] — 2027-01-01
+
+### Añadido
+- **Cartera Demo completa y realista (+60 movimientos entre 2024 y 2026):**
+  - Accesible desde **Archivo → Cargar cartera de ejemplo (Demo)**, desde el menú `•••`, desde la paleta `⌘K` y desde el estado vacío cuando aún no hay CSV importado.
+  - Se carga completamente **aislada en memoria** (sin sobrescribir nunca tu cartera real ni tu `portfolio-store.json`), con confirmación previa si ya tienes datos y un banner superior con botón **"Salir del modo Demo"**.
+  - Incluye **64 operaciones realistas** en 3 ejercicios fiscales (`2024`, `2025` y `2026`) sobre 8 activos variados (`VWCE.DE`, `SXR8.DE`, `AAPL`, `MSFT`, `NVDA`, `ASML.AS`, `4GLD.DE` y `BTC-EUR`), combinando DCA mensual, **7 ventas parciales FIFO** (ganancias y pérdidas), dividendos trimestrales, intereses, Saveback, objetivo patrimonial (`25.000 €`), pesos de rebalanceo (100 %), notas de ejemplo e históricos diarios/intradía locales para funcionar incluso sin conexión.
+- **Notas / Diario de inversión por activo:** nueva sección **"Notas / Tesis de inversión"** en la ficha de detalle de cada activo con guardado automático local (debounce + al perder el foco) por perfil e `ISIN`, incluida en backups `.json`, e indicador discreto `note.text` junto al activo en `Posiciones` y en la mini-tabla de `Resumen`.
+- **Paleta de comandos y búsqueda rápida global (`⌘K`):** modal flotante translúcido estilo Spotlight / Raycast navegable con teclado (`↑`/`↓`, `Enter`, `Esc`) para saltar a la ficha de cualquier activo en cartera, cambiar de vista (`Resumen`–`Fiscalidad`, `Ajustes`) o lanzar acciones rápidas (*Actualizar precios*, *Importar CSV*, *Modo Privacidad*, *Cambiar idioma ES/EN*, *Cargar/Salir de Demo*).
+- **Tests:** añadido `Phase9V160Tests` verificando la integridad de la cartera Demo (≥ 55 operaciones, compras/ventas, 3 años, cero `NaN` en `XIRR`, `TWR`, `FIFO`, `Drawdown`, rebalanceo y series) y la persistencia/retrocompatibilidad de las notas por activo.
+
+---
+
 ## [1.5.2] — 2027-01-01
 
 ### Corregido y mejorado

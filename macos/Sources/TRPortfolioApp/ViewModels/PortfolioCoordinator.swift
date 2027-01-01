@@ -35,6 +35,17 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         }
     }
 
+    var activeSystemImage: String {
+        switch self {
+        case .resumen: return "chart.line.uptrend.xyaxis"
+        case .posiciones: return "square.stack.3d.up.fill"
+        case .fiscalidad: return "doc.text.fill"
+        case .rebalanceo: return "slider.horizontal.3"
+        case .simulador: return "sparkles"
+        case .dividendos: return "banknote.fill"
+        }
+    }
+
     var shortcutKey: KeyEquivalent {
         switch self {
         case .resumen: return "1"
@@ -209,7 +220,7 @@ final class PortfolioCoordinator {
     let updaterService = UpdaterService()
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.4"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.5"
     }
 
     private var repository: LocalPortfolioRepository

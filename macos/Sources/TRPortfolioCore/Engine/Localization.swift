@@ -638,6 +638,10 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case demoExitKeepButton
     case demoStatusExitedDeleted
     case demoStatusExitedKept
+
+    // Sidebar moderno
+    case sidebarSearchButton
+    case sidebarLocalBadge
 }
 
 /// Diccionario centralizado bilingüe (Español / Inglés) en Swift puro.
@@ -1247,7 +1251,9 @@ public enum L10n {
         .demoExitAndDeleteButton: "Volver y eliminar Demo",
         .demoExitKeepButton: "Conservar en el selector",
         .demoStatusExitedDeleted: "Has salido del modo Demo y se ha eliminado el perfil Demo.",
-        .demoStatusExitedKept: "Has salido del modo Demo (Demo Portfolio conservado en el selector de perfiles)."
+        .demoStatusExitedKept: "Has salido del modo Demo (Demo Portfolio conservado en el selector de perfiles).",
+        .sidebarSearchButton: "Buscar…",
+        .sidebarLocalBadge: "100 % local"
     ]
 
     // MARK: - English Table (EN)
@@ -1824,6 +1830,8 @@ public enum L10n {
         .demoExitAndDeleteButton: "Return & Delete Demo",
         .demoExitKeepButton: "Keep in Selector",
         .demoStatusExitedDeleted: "Exited Demo Mode and removed the Demo profile.",
-        .demoStatusExitedKept: "Exited Demo Mode (Demo Portfolio kept in the profile selector)."
+        .demoStatusExitedKept: "Exited Demo Mode (Demo Portfolio kept in the profile selector).",
+        .sidebarSearchButton: "Search…",
+        .sidebarLocalBadge: "100% local"
     ]
 }

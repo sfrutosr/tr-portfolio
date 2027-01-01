@@ -1,4 +1,4 @@
-# TR Portfolio — App nativa para macOS (v1.6.4)
+# TR Portfolio — App nativa para macOS (v1.6.5)
 
 Aplicación **100 % nativa para macOS 14+** escrita en **Swift, SwiftUI y Swift Charts**, sin dependencias externas, sin Python y sin servidores de terceros.
 
@@ -31,7 +31,7 @@ swift run TRPortfolioApp
 
 ---
 
-## Empaquetar como `.app` nativa (v1.6.4 Release)
+## Empaquetar como `.app` nativa (v1.6.5 Release)
 
 El script `build_app.sh` compila en modo `release`, ensambla el paquete `build/TR Portfolio.app` (con icono nativo `AppIcon.icns` y firma ad-hoc local) y genera un `.zip` listo para GitHub Releases:
 
@@ -42,11 +42,13 @@ cd macos
 
 Al terminar tendrás:
 - `macos/build/TR Portfolio.app` → arrástralo directamente a `/Applications` o ejecútalo con `open "build/TR Portfolio.app"`.
-- `macos/build/TR-Portfolio-v1.6.4-macOS.zip` → listo para subir a GitHub Releases.
+- `macos/build/TR-Portfolio-v1.6.5-macOS.zip` → listo para subir a GitHub Releases.
 
 ---
 
-## Novedades v1.6.4 y funcionalidades
+## Novedades v1.6.5 y funcionalidades
+
+- **Menú lateral (Sidebar) modernizado (`SidebarView.swift`):** cabecera de marca con icono `AppIcon.icns`, título `TR Portfolio` y versión actual; filas personalizadas con selección en cápsula verde esmeralda, barra vertical de acento (`3 pt`), iconos `.fill` en ítem activo y monocromos en inactivos con *hover* suave; encabezados discretos en mayúsculas pequeñas; y pie fijo con accesos **`Buscar… ⌘K`**, **`Ajustes ⌘,`** e indicador **`100 % local`** (bilingüe ES/EN), manteniendo la translucidez nativa `.sidebar` y la toolbar intacta.
 
 - **Optimización de rendimiento y scroll fluido en `Resumen`:** eliminados los desenfoques anidados y sombras *offscreen* en `TRCardModifier`, memoización `O(1)` de `XIRR`/`TWR`/`Drawdown`/series/exposición/`1D` en `PortfolioCoordinator`, gráficos `Swift Charts` (evolución y Donut `SectorMark`) rasterizados en Metal con `.drawingGroup()` y subvistas aisladas con estado de *hover* local por fila.
 

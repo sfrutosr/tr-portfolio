@@ -25,20 +25,8 @@ struct MainWindowView: View {
         @Bindable var bindableCoordinator = coordinator
 
         NavigationSplitView {
-            List(selection: $bindableCoordinator.selectedSection) {
-                Section(l10n.t(.sidebarSectionPortfolio)) {
-                    sidebarRow(.resumen)
-                    sidebarRow(.posiciones)
-                    sidebarRow(.dividendos)
-                }
-                Section(l10n.t(.sidebarSectionPlanning)) {
-                    sidebarRow(.rebalanceo)
-                    sidebarRow(.simulador)
-                    sidebarRow(.fiscalidad)
-                }
-            }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 195, ideal: 220, max: 255)
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 205, ideal: 226, max: 260)
         } detail: {
             ZStack {
                 if let perfil = activeProfile {
@@ -334,17 +322,6 @@ struct MainWindowView: View {
     }
 
     // MARK: - Subvistas
-
-    private func sidebarRow(_ section: SidebarSection) -> some View {
-        Label {
-            Text(section.title(lang: l10n.resolved))
-                .font(.body.weight(coordinator.selectedSection == section ? .semibold : .regular))
-        } icon: {
-            Image(systemName: section.systemImage)
-                .symbolRenderingMode(.hierarchical)
-        }
-        .tag(section)
-    }
 
     @ViewBuilder
     private func detailContent(for section: SidebarSection, perfil: Perfil, resumen: ResumenCartera) -> some View {

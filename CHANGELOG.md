@@ -4,6 +4,17 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.6.5] — 2027-01-01
+
+### Diseño e interfaz (macOS)
+- **Menú lateral (Sidebar) modernizado (`SidebarView.swift`):**
+  - **Cabecera de marca:** mini icono nativo de la app (`AppIcon.icns`), título **`TR Portfolio`** en negrita y versión discreta (`v1.6.5`).
+  - **Selección y filas personalizadas:** sustituye la selección azul sólida de serie por una cápsula suave en verde esmeralda (`#10B981` al 13–15 %), barra vertical de acento (`3 pt`), texto semibold e iconos SF Symbols en variante rellena (`.fill`) en el ítem activo; iconos monocromos `.secondary` y *hover* sutil en los inactivos.
+  - **Encabezados de sección limpios:** `CARTERA` y `PLANIFICACIÓN E IRPF` en mayúsculas pequeñas (`10.5 pt`, semibold, baja opacidad) con espaciado generoso.
+  - **Pie de accesos rápidos:** **`Buscar…`** (`⌘K`) para abrir la paleta de comandos, **`Ajustes`** (`⌘,`) y línea inferior discreta con punto verde y **`100 % local`** / **`100% local`** en `L10n` (`ES`/`EN`), manteniendo intacta la translucidez `.sidebar` y la toolbar unificada tanto en modo claro como en modo oscuro.
+
+---
+
 ## [1.6.4] — 2027-01-01
 
 ### Rendimiento y fluidez (macOS)
@@ -175,6 +186,7 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+[1.6.5]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.5
 [1.6.4]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.4
 [1.6.3]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.3
 [1.6.2]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.2

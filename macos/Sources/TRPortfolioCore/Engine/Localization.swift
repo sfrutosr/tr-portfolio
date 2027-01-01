@@ -594,6 +594,19 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case cmdPaletteActionExitDemo
     case cmdPaletteNavSettings
     case cmdPaletteFooterHint
+
+    // Auto-actualizador nativo en un clic (UpdaterService)
+    case updateNowButton
+    case updateViewNotesGitHub
+    case updaterDownloadingFmt
+    case updaterExtracting
+    case updaterInstalling
+    case updaterManualRequiredTitle
+    case updaterManualRequiredSub
+    case updaterRevealInFinder
+    case updaterExtractFailed
+    case updaterAppNotFound
+    case updaterDownloadFailedFmt
 }
 
 /// Diccionario centralizado bilingüe (Español / Inglés) en Swift puro.
@@ -1161,7 +1174,19 @@ public enum L10n {
         .cmdPaletteActionLoadDemo: "Cargar cartera de ejemplo (Demo)",
         .cmdPaletteActionExitDemo: "Salir del modo Demo",
         .cmdPaletteNavSettings: "Ajustes",
-        .cmdPaletteFooterHint: "↑↓ Navegar · ↵ Ejecutar · Esc Cerrar"
+        .cmdPaletteFooterHint: "↑↓ Navegar · ↵ Ejecutar · Esc Cerrar",
+
+        .updateNowButton: "Actualizar ahora",
+        .updateViewNotesGitHub: "Ver novedades en GitHub",
+        .updaterDownloadingFmt: "Descargando actualización… %@",
+        .updaterExtracting: "Descomprimiendo paquete de la aplicación…",
+        .updaterInstalling: "Instalando nueva versión y reiniciando…",
+        .updaterManualRequiredTitle: "Instalación manual en Finder",
+        .updaterManualRequiredSub: "La app actual no está en una carpeta con permisos de escritura. Se ha abierto el archivo .zip descargado en Finder para que puedas arrastrar TR Portfolio.app a Aplicaciones.",
+        .updaterRevealInFinder: "Mostrar .zip en Finder",
+        .updaterExtractFailed: "No se pudo descomprimir el paquete de actualización (.zip).",
+        .updaterAppNotFound: "No se encontró TR Portfolio.app dentro del archivo descargado.",
+        .updaterDownloadFailedFmt: "Error al descargar la actualización: %@"
     ]
 
     // MARK: - English Table (EN)
@@ -1696,6 +1721,18 @@ public enum L10n {
         .cmdPaletteActionLoadDemo: "Load Sample Portfolio (Demo)",
         .cmdPaletteActionExitDemo: "Exit Demo Mode",
         .cmdPaletteNavSettings: "Settings",
-        .cmdPaletteFooterHint: "↑↓ Navigate · ↵ Run · Esc Close"
+        .cmdPaletteFooterHint: "↑↓ Navigate · ↵ Run · Esc Close",
+
+        .updateNowButton: "Update Now",
+        .updateViewNotesGitHub: "View Release Notes on GitHub",
+        .updaterDownloadingFmt: "Downloading update… %@",
+        .updaterExtracting: "Extracting application bundle…",
+        .updaterInstalling: "Installing new version and relaunching…",
+        .updaterManualRequiredTitle: "Manual Installation in Finder",
+        .updaterManualRequiredSub: "The running app is not in a writable folder. The downloaded .zip archive has been revealed in Finder so you can drag TR Portfolio.app into Applications.",
+        .updaterRevealInFinder: "Reveal .zip in Finder",
+        .updaterExtractFailed: "Failed to extract the downloaded update package (.zip).",
+        .updaterAppNotFound: "TR Portfolio.app was not found inside the downloaded archive.",
+        .updaterDownloadFailedFmt: "Failed to download update: %@"
     ]
 }

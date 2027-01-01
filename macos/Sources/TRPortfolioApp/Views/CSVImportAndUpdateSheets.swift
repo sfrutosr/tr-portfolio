@@ -185,6 +185,7 @@ struct CSVImportPreviewSheet: View {
 
 struct UpdateCheckSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(PortfolioCoordinator.self) private var coordinator
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
@@ -192,6 +193,10 @@ struct UpdateCheckSheet: View {
     let outcome: UpdateCheckOutcome?
     let isChecking: Bool
     let onRetry: () -> Void
+
+    private var installState: UpdateInstallState {
+        coordinator.updaterService.state
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -231,23 +236,42 @@ struct UpdateCheckSheet: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                         }
-                        .frame(maxHeight: 190)
+                        .frame(maxHeight: 175)
                         .padding(12)
                         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
                     }
 
-                    HStack {
-                        Button(l10n.t(.commonLater)) { dismiss() }
-                            .keyboardShortcut(.cancelAction)
+                    installProgressSection
+
+                    HStack(spacing: 10) {
+                        Button(l10n.t(.commonLater)) {
+                            coordinator.updaterService.reset()
+                            dismiss()
+                        }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(installState == .installing)
+
                         Spacer()
+
                         Button {
                             NSWorkspace.shared.open(release.htmlURL)
-                            dismiss()
                         } label: {
-                            Label(l10n.t(.updateOpenInGitHub), systemImage: "safari")
+                            Label(l10n.t(.updateViewNotesGitHub), systemImage: "safari")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.bordered)
+                        .disabled(installState == .installing)
+
+                        if release.zipAsset != nil {
+                            Button {
+                                coordinator.instalarActualizacion(release)
+                            } label: {
+                                Label(l10n.t(.updateNowButton), systemImage: "arrow.down.circle")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(TRTheme.emerald)
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(installState.isBusy)
+                        }
                     }
 
                 case .upToDate(let current, let latestTag):
@@ -296,7 +320,105 @@ struct UpdateCheckSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 470)
+        .frame(width: 520)
         .background(.ultraThinMaterial)
+    }
+
+    @ViewBuilder
+    private var installProgressSection: some View {
+        switch installState {
+        case .idle:
+            EmptyView()
+
+        case .downloading(let progress, let received, let expected):
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(l10n.t(.updaterDownloadingFmt, formattedByteProgress(received: received, expected: expected)))
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                    if expected > 0 {
+                        Text("\(Int((progress * 100).rounded())) %")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(TRTheme.positive(colorScheme))
+                    }
+                }
+                if expected > 0 {
+                    ProgressView(value: progress)
+                        .tint(TRTheme.emerald)
+                } else {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+            .padding(10)
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+
+        case .extracting:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(l10n.t(.updaterExtracting))
+                    .font(.caption.weight(.medium))
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+
+        case .installing:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(l10n.t(.updaterInstalling))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(TRTheme.positive(colorScheme))
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(TRTheme.emerald.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+
+        case .manualInstallRequired(let zipURL):
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "folder.badge.questionmark")
+                        .foregroundStyle(.orange)
+                    Text(l10n.t(.updaterManualRequiredTitle))
+                        .font(.caption.weight(.semibold))
+                }
+                Text(l10n.t(.updaterManualRequiredSub))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([zipURL])
+                } label: {
+                    Label(l10n.t(.updaterRevealInFinder), systemImage: "folder")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+
+        case .failed(let err):
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                Text(err)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+        }
+    }
+
+    private func formattedByteProgress(received: Int64, expected: Int64) -> String {
+        let fmt = ByteCountFormatter()
+        fmt.countStyle = .file
+        let r = fmt.string(fromByteCount: received)
+        if expected > 0 {
+            return "\(r) / \(fmt.string(fromByteCount: expected))"
+        }
+        return r
     }
 }

@@ -131,4 +131,79 @@ struct Phase9V160Tests {
         let decodedLegacy = try JSONDecoder().decode(PortfolioDatabase.self, from: legacyJSON)
         #expect(decodedLegacy.notasActivos.isEmpty)
     }
+
+    @Test("GitHubUpdateChecker extrae html_url del release exacto (nunca README) y el .zip adjunto")
+    func githubReleaseParserAndZipAssetSelection() throws {
+        let validJSON = """
+        {
+          "tag_name": "v1.7.0",
+          "name": "TR Portfolio v1.7.0 (macOS)",
+          "body": "Nuevas mejoras",
+          "html_url": "https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.7.0",
+          "published_at": "2027-01-01T08:00:00Z",
+          "assets": [
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://github.com/sfrutosr/tr-portfolio/releases/download/v1.7.0/checksums.txt",
+              "size": 120
+            },
+            {
+              "name": "TR-Portfolio-v1.7.0-macOS.zip",
+              "browser_download_url": "https://github.com/sfrutosr/tr-portfolio/releases/download/v1.7.0/TR-Portfolio-v1.7.0-macOS.zip",
+              "size": 2900000
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let info = try GitHubUpdateChecker.parseRelease(from: validJSON)
+        #expect(info.tagName == "v1.7.0")
+        #expect(info.htmlURL.absoluteString == "https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.7.0")
+        #expect(info.zipAsset?.name == "TR-Portfolio-v1.7.0-macOS.zip")
+        #expect(info.zipAsset?.browserDownloadURL.absoluteString.hasSuffix("TR-Portfolio-v1.7.0-macOS.zip") == true)
+        #expect(info.zipAsset?.size == 2_900_000)
+
+        // Si html_url viniera vacío o apuntando a la raíz del repo, fuerza siempre /releases/tag/<tag>
+        let badHTMLJSON = """
+        {
+          "tag_name": "v1.7.0",
+          "html_url": "https://github.com/sfrutosr/tr-portfolio",
+          "assets": []
+        }
+        """.data(using: .utf8)!
+        let fallbackInfo = try GitHubUpdateChecker.parseRelease(from: badHTMLJSON)
+        #expect(fallbackInfo.htmlURL.absoluteString == "https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.7.0")
+        #expect(fallbackInfo.zipAsset == nil)
+    }
+
+    @Test("UpdaterPathPolicy distingue rutas .app escribibles de rutas de solo lectura o swift run")
+    func updaterPathPolicyEvaluation() {
+        let appsURL = URL(fileURLWithPath: "/Applications/TR Portfolio.app")
+        #expect(
+            UpdaterPathPolicy.evaluateInstallTarget(bundleURL: appsURL, isBundleWritable: true, isParentWritable: true)
+                == .replaceInPlace(appBundleURL: appsURL)
+        )
+        #expect(
+            UpdaterPathPolicy.evaluateInstallTarget(bundleURL: appsURL, isBundleWritable: false, isParentWritable: false)
+                == .manualInstallRequired(reason: "not_writable")
+        )
+
+        let swiftRunURL = URL(fileURLWithPath: "/Users/dev/tr-portfolio/macos/.build/debug")
+        #expect(
+            UpdaterPathPolicy.evaluateInstallTarget(bundleURL: swiftRunURL, isBundleWritable: true, isParentWritable: true)
+                == .manualInstallRequired(reason: "not_app_bundle")
+        )
+
+        let dmgURL = URL(fileURLWithPath: "/Volumes/TR Portfolio/TR Portfolio.app")
+        #expect(
+            UpdaterPathPolicy.evaluateInstallTarget(bundleURL: dmgURL, isBundleWritable: true, isParentWritable: true)
+                == .manualInstallRequired(reason: "mounted_volume")
+        )
+
+        let translocURL = URL(fileURLWithPath: "/private/var/folders/xx/AppTranslocation/ABC/d/TR Portfolio.app")
+        #expect(
+            UpdaterPathPolicy.evaluateInstallTarget(bundleURL: translocURL, isBundleWritable: true, isParentWritable: true)
+                == .manualInstallRequired(reason: "app_translocation")
+        )
+    }
 }

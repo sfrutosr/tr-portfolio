@@ -245,18 +245,60 @@ struct SettingsView: View {
                                 }
                             case .updateAvailable(_, let release):
                                 VStack(alignment: .leading, spacing: 8) {
-                                    HStack {
+                                    HStack(spacing: 8) {
                                         Image(systemName: "sparkles")
                                             .foregroundStyle(TRTheme.positive(colorScheme))
                                         Text(l10n.t(.settingsNewVersionFmt, release.tagName))
                                             .font(.subheadline.weight(.semibold))
                                         Spacer()
-                                        Button(l10n.t(.settingsOpenGitHub)) {
+                                        Button(l10n.t(.updateViewNotesGitHub)) {
                                             NSWorkspace.shared.open(release.htmlURL)
                                         }
-                                        .buttonStyle(.borderedProminent)
+                                        .buttonStyle(.bordered)
                                         .controlSize(.small)
+
+                                        if release.zipAsset != nil {
+                                            Button(l10n.t(.updateNowButton)) {
+                                                coordinator.instalarActualizacion(release)
+                                            }
+                                            .buttonStyle(.borderedProminent)
+                                            .tint(TRTheme.emerald)
+                                            .controlSize(.small)
+                                            .disabled(coordinator.updaterService.state.isBusy)
+                                        }
                                     }
+
+                                    switch coordinator.updaterService.state {
+                                    case .downloading(let progress, _, _):
+                                        ProgressView(value: progress)
+                                            .tint(TRTheme.emerald)
+                                    case .extracting:
+                                        HStack(spacing: 6) {
+                                            ProgressView().controlSize(.mini)
+                                            Text(l10n.t(.updaterExtracting)).font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                    case .installing:
+                                        HStack(spacing: 6) {
+                                            ProgressView().controlSize(.mini)
+                                            Text(l10n.t(.updaterInstalling)).font(.caption2).foregroundStyle(TRTheme.positive(colorScheme))
+                                        }
+                                    case .manualInstallRequired(let zipURL):
+                                        HStack(spacing: 6) {
+                                            Text(l10n.t(.updaterManualRequiredTitle))
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(.orange)
+                                            Button(l10n.t(.updaterRevealInFinder)) {
+                                                NSWorkspace.shared.activateFileViewerSelecting([zipURL])
+                                            }
+                                            .buttonStyle(.link)
+                                            .font(.caption2)
+                                        }
+                                    case .failed(let err):
+                                        Text(err).font(.caption2).foregroundStyle(.red)
+                                    case .idle:
+                                        EmptyView()
+                                    }
+
                                     if !release.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                         Text(release.body)
                                             .font(.caption2)

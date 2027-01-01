@@ -478,19 +478,40 @@ public enum AppVersionComparator {
     }
 }
 
+public struct GitHubReleaseAsset: Sendable, Equatable {
+    public let name: String
+    public let browserDownloadURL: URL
+    public let size: Int64
+
+    public init(name: String, browserDownloadURL: URL, size: Int64) {
+        self.name = name
+        self.browserDownloadURL = browserDownloadURL
+        self.size = max(0, size)
+    }
+}
+
 public struct GitHubReleaseInfo: Sendable, Equatable {
     public let tagName: String
     public let name: String
     public let body: String
     public let htmlURL: URL
     public let publishedAt: String?
+    public let zipAsset: GitHubReleaseAsset?
 
-    public init(tagName: String, name: String, body: String, htmlURL: URL, publishedAt: String?) {
+    public init(
+        tagName: String,
+        name: String,
+        body: String,
+        htmlURL: URL,
+        publishedAt: String?,
+        zipAsset: GitHubReleaseAsset? = nil
+    ) {
         self.tagName = tagName
         self.name = name
         self.body = body
         self.htmlURL = htmlURL
         self.publishedAt = publishedAt
+        self.zipAsset = zipAsset
     }
 }
 
@@ -500,13 +521,101 @@ public enum UpdateCheckOutcome: Sendable, Equatable {
     case failed(String)
 }
 
+/// Evaluación pura y testeable de si el bundle en ejecución puede sustituirse in-place de forma segura.
+public enum UpdaterInstallTargetDecision: Sendable, Equatable {
+    case replaceInPlace(appBundleURL: URL)
+    case manualInstallRequired(reason: String)
+}
+
+public enum UpdaterPathPolicy {
+    public static func evaluateInstallTarget(
+        bundleURL: URL,
+        isBundleWritable: Bool,
+        isParentWritable: Bool
+    ) -> UpdaterInstallTargetDecision {
+        let path = bundleURL.path
+        guard bundleURL.pathExtension.lowercased() == "app" else {
+            return .manualInstallRequired(reason: "not_app_bundle")
+        }
+        if path.contains("/AppTranslocation/") {
+            return .manualInstallRequired(reason: "app_translocation")
+        }
+        if path.hasPrefix("/Volumes/") {
+            return .manualInstallRequired(reason: "mounted_volume")
+        }
+        guard isBundleWritable && isParentWritable else {
+            return .manualInstallRequired(reason: "not_writable")
+        }
+        return .replaceInPlace(appBundleURL: bundleURL)
+    }
+}
+
 public enum GitHubUpdateChecker {
+    private struct GitHubAssetDTO: Decodable {
+        let name: String
+        let browser_download_url: String
+        let size: Int64?
+    }
+
     private struct GitHubReleaseDTO: Decodable {
         let tag_name: String
         let name: String?
         let body: String?
-        let html_url: String
+        let html_url: String?
         let published_at: String?
+        let assets: [GitHubAssetDTO]?
+    }
+
+    /// Selecciona el asset `.zip` de macOS del release (priorizando `TR-Portfolio-v*-macOS.zip`).
+    public static func selectMacOSZipAsset(from assets: [GitHubReleaseAsset]) -> GitHubReleaseAsset? {
+        let zips = assets.filter { $0.name.lowercased().hasSuffix(".zip") }
+        if let exact = zips.first(where: {
+            let low = $0.name.lowercased()
+            return low.contains("tr-portfolio") && low.contains("macos")
+        }) {
+            return exact
+        }
+        if let named = zips.first(where: { $0.name.lowercased().contains("tr-portfolio") }) {
+            return named
+        }
+        return zips.first
+    }
+
+    /// Parsea la respuesta JSON de `/repos/{owner}/{repo}/releases/latest`, garantizando que `htmlURL`
+    /// apunte siempre a la página exacta del release (`/releases/tag/...`) y extrayendo el `.zip` de macOS.
+    public static func parseRelease(
+        from data: Data,
+        owner: String = "sfrutosr",
+        repo: String = "tr-portfolio"
+    ) throws -> GitHubReleaseInfo {
+        let dto = try JSONDecoder().decode(GitHubReleaseDTO.self, from: data)
+        let tag = dto.tag_name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackURLString = "https://github.com/\(owner)/\(repo)/releases/tag/\(tag)"
+
+        let releaseURL: URL
+        if let rawHTML = dto.html_url?.trimmingCharacters(in: .whitespacesAndNewlines),
+           rawHTML.contains("/releases/tag/"),
+           let parsed = URL(string: rawHTML) {
+            releaseURL = parsed
+        } else if let fallback = URL(string: fallbackURLString) {
+            releaseURL = fallback
+        } else {
+            throw URLError(.badURL)
+        }
+
+        let decodedAssets: [GitHubReleaseAsset] = (dto.assets ?? []).compactMap { item in
+            guard let dlURL = URL(string: item.browser_download_url) else { return nil }
+            return GitHubReleaseAsset(name: item.name, browserDownloadURL: dlURL, size: item.size ?? 0)
+        }
+
+        return GitHubReleaseInfo(
+            tagName: tag,
+            name: (dto.name?.isEmpty == false) ? dto.name! : tag,
+            body: dto.body ?? "",
+            htmlURL: releaseURL,
+            publishedAt: dto.published_at,
+            zipAsset: selectMacOSZipAsset(from: decodedAssets)
+        )
     }
 
     public static func checkLatestRelease(
@@ -522,6 +631,7 @@ public enum GitHubUpdateChecker {
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
         req.timeoutInterval = 12
+        req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("TRPortfolio-macOS/\(currentVersion)", forHTTPHeaderField: "User-Agent")
 
@@ -533,17 +643,7 @@ public enum GitHubUpdateChecker {
             guard (200...299).contains(http.statusCode) else {
                 return .failed("GitHub devolvió HTTP \(http.statusCode).")
             }
-            let dto = try JSONDecoder().decode(GitHubReleaseDTO.self, from: data)
-            guard let releaseURL = URL(string: dto.html_url) else {
-                return .failed("Enlace de release no válido.")
-            }
-            let info = GitHubReleaseInfo(
-                tagName: dto.tag_name,
-                name: (dto.name?.isEmpty == false) ? dto.name! : dto.tag_name,
-                body: dto.body ?? "",
-                htmlURL: releaseURL,
-                publishedAt: dto.published_at
-            )
+            let info = try parseRelease(from: data, owner: owner, repo: repo)
             if AppVersionComparator.isNewer(info.tagName, than: currentVersion) {
                 return .updateAvailable(currentVersion: currentVersion, release: info)
             } else {

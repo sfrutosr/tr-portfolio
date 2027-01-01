@@ -4,6 +4,16 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.6.1] — 2027-01-01
+
+### Añadido y corregido
+- **Auto-actualizador nativo en un clic (`UpdaterService`, sin Sparkle ni dependencias externas):**
+  - El comprobador de actualizaciones ahora lee tanto el enlace exacto al release (`/releases/tag/<tag>`, sin abrir nunca el README) como el `browser_download_url` del `.zip` oficial adjunto (`TR-Portfolio-v*-macOS.zip`).
+  - El diálogo de actualización y **Ajustes (`⌘,`)** muestran **"Actualizar ahora"** y **"Ver novedades en GitHub"**.
+  - Al pulsar **"Actualizar ahora"**, descarga el `.zip` mostrando progreso en tiempo real, descomprime con `/usr/bin/ditto -xk`, comprueba permisos de escritura del `.app` actual (revelando el `.zip` en Finder si está en una ruta de solo lectura) y ejecuta un script desacoplado que espera a que finalice el PID actual, sustituye el `.app` de forma atómica, limpia cuarentena (`xattr -cr`) y relanza la aplicación.
+
+---
+
 ## [1.6.0] — 2027-01-01
 
 ### Añadido

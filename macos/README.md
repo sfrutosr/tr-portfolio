@@ -1,4 +1,4 @@
-# TR Portfolio — App nativa para macOS (v1.6.0)
+# TR Portfolio — App nativa para macOS (v1.6.1)
 
 Aplicación **100 % nativa para macOS 14+** escrita en **Swift, SwiftUI y Swift Charts**, sin dependencias externas, sin Python y sin servidores de terceros.
 
@@ -31,7 +31,7 @@ swift run TRPortfolioApp
 
 ---
 
-## Empaquetar como `.app` nativa (v1.6.0 Release)
+## Empaquetar como `.app` nativa (v1.6.1 Release)
 
 El script `build_app.sh` compila en modo `release`, ensambla el paquete `build/TR Portfolio.app` (con icono nativo `AppIcon.icns` y firma ad-hoc local) y genera un `.zip` listo para GitHub Releases:
 
@@ -42,11 +42,13 @@ cd macos
 
 Al terminar tendrás:
 - `macos/build/TR Portfolio.app` → arrástralo directamente a `/Applications` o ejecútalo con `open "build/TR Portfolio.app"`.
-- `macos/build/TR-Portfolio-v1.6.0-macOS.zip` → listo para subir a GitHub Releases.
+- `macos/build/TR-Portfolio-v1.6.1-macOS.zip` → listo para subir a GitHub Releases.
 
 ---
 
-## Novedades v1.6.0 y funcionalidades
+## Novedades v1.6.1 y funcionalidades
+
+- **Auto-actualizador nativo en un clic (`UpdaterService`):** descarga el `.zip` del release oficial mostrando progreso, descomprime con `/usr/bin/ditto`, sustituye la app al cerrarse, limpia cuarentena (`xattr -cr`) y relanza automáticamente (o revela el `.zip` en Finder si la ubicación es de solo lectura).
 
 - **Cartera Demo completa (+60 operaciones, 2024–2026):** accesible desde `Archivo → Cargar cartera de ejemplo (Demo)` o estado vacío, aislada en memoria con botón **"Salir del modo Demo"** para probar todas las vistas sin tocar tus datos reales.
 - **Notas / Diario de inversión por activo:** editor con guardado automático local en la ficha de cada activo e icono indicador `note.text` en `Posiciones`.

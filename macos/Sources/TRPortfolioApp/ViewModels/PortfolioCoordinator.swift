@@ -145,13 +145,14 @@ final class PortfolioCoordinator {
     // Previsualización previa a confirmar importación CSV (v1.3.0)
     var pendingCSVPreview: CSVImportPreview?
 
-    // Comprobador de actualizaciones desde GitHub Releases (v1.3.0)
+    // Comprobador y auto-actualizador nativo desde GitHub Releases (v1.3.0 / v1.6.1)
     var isCheckingUpdates: Bool = false
     var updateCheckOutcome: UpdateCheckOutcome?
     var showUpdateResultSheet: Bool = false
+    let updaterService = UpdaterService()
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.1"
     }
 
     private var repository: LocalPortfolioRepository
@@ -915,12 +916,17 @@ final class PortfolioCoordinator {
     func buscarActualizaciones(mostrarHoja: Bool = true) async {
         guard !isCheckingUpdates else { return }
         isCheckingUpdates = true
+        updaterService.reset()
         let outcome = await GitHubUpdateChecker.checkLatestRelease(currentVersion: currentAppVersion)
         updateCheckOutcome = outcome
         isCheckingUpdates = false
         if mostrarHoja {
             showUpdateResultSheet = true
         }
+    }
+
+    func instalarActualizacion(_ release: GitHubReleaseInfo) {
+        updaterService.installUpdate(release: release, lang: activeLang)
     }
 
     private func upsertMapeo(_ mapeo: ActivoMapeo) {

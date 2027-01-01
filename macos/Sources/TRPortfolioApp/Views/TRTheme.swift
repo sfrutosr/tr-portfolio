@@ -102,56 +102,72 @@ extension View {
 
 // MARK: - Superficie de Tarjeta Cristalina (Glass Card)
 
-/// Superficie de tarjeta con acabado cristalino translúcido, borde hairline en degradado y radio `14 pt`.
+/// Superficie de tarjeta con acabado cristalino translúcido optimizado para scroll a 60–120 FPS:
+/// aprovecha la vibrancy real `behindWindow` del fondo de ventana sin apilar múltiples pases de
+/// desenfoque gaussiano (`.ultraThinMaterial`/`.thinMaterial`) dentro de un `ScrollView`, y aplica
+/// la sombra únicamente sobre el `RoundedRectangle` de fondo (nunca como máscara offscreen del contenido).
 struct TRCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     let cornerRadius: CGFloat
     let useThinMaterial: Bool
+    let shadowEnabled: Bool
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let surfaceFill: LinearGradient = colorScheme == .dark
+            ? LinearGradient(
+                colors: [
+                    Color(nsColor: .controlBackgroundColor).opacity(useThinMaterial ? 0.56 : 0.66),
+                    Color(nsColor: .controlBackgroundColor).opacity(useThinMaterial ? 0.44 : 0.54)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            : LinearGradient(
+                colors: [
+                    Color.white.opacity(useThinMaterial ? 0.72 : 0.84),
+                    Color.white.opacity(useThinMaterial ? 0.60 : 0.74)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
         let borderGradient = colorScheme == .dark
             ? LinearGradient(
-                colors: [Color.white.opacity(0.13), Color.white.opacity(0.03)],
+                colors: [Color.white.opacity(0.13), Color.white.opacity(0.035)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             : LinearGradient(
-                colors: [Color.white.opacity(0.82), Color.black.opacity(0.07)],
+                colors: [Color.white.opacity(0.88), Color.black.opacity(0.08)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
 
         content
             .background {
-                ZStack {
-                    if useThinMaterial {
-                        shape.fill(.ultraThinMaterial)
-                    } else {
-                        shape.fill(.thinMaterial)
-                    }
-                    shape.fill(
-                        colorScheme == .dark
-                            ? Color.white.opacity(useThinMaterial ? 0.025 : 0.04)
-                            : Color.white.opacity(useThinMaterial ? 0.34 : 0.46)
-                    )
+                if shadowEnabled {
+                    shape
+                        .fill(surfaceFill)
+                        .shadow(
+                            color: Color.black.opacity(colorScheme == .dark ? 0.16 : 0.05),
+                            radius: colorScheme == .dark ? 6 : 5,
+                            x: 0,
+                            y: 2
+                        )
+                } else {
+                    shape.fill(surfaceFill)
                 }
             }
             .overlay(
                 shape.strokeBorder(borderGradient, lineWidth: 1)
             )
-            .shadow(
-                color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.06),
-                radius: colorScheme == .dark ? 10 : 8,
-                x: 0,
-                y: 3
-            )
     }
 }
 
 extension View {
-    func trCard(cornerRadius: CGFloat = 14, thin: Bool = false) -> some View {
-        modifier(TRCardModifier(cornerRadius: cornerRadius, useThinMaterial: thin))
+    func trCard(cornerRadius: CGFloat = 14, thin: Bool = false, shadow: Bool = true) -> some View {
+        modifier(TRCardModifier(cornerRadius: cornerRadius, useThinMaterial: thin, shadowEnabled: shadow))
     }
 }
 

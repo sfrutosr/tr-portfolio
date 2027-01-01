@@ -4,6 +4,18 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+## [1.6.4] — 2027-01-01
+
+### Rendimiento y fluidez (macOS)
+- **Optimización de GPU en `ScrollView` (`TRTheme.swift`):** eliminados los 10 desenfoques gaussianos anidados (`.ultraThinMaterial`/`.thinMaterial`) y las sombras *offscreen* sobre el contenido de las tarjetas dentro del scroll, aprovechando la *vibrancy* `behindWindow` real de la ventana con superficies translúcidas ligeras y sombras analíticas únicamente en el `RoundedRectangle` de fondo (sin sombra en los 6 mini-KPIs).
+- **Memoización `O(1)` de cálculos financieros (`PortfolioCoordinator.swift`):** cacheados `calcularResumen` (`XIRR`, `TWR`, `Drawdown`), `calcularSerieTemporal`, `calcularExposicion`, `calcularOverlayBenchmark` y `variacionDiariaPct` indexados por revisión de datos (`dataRevision`), eliminando recálculos innecesarios durante el scroll y el *hover*.
+- **Aislamiento de subvistas y rasterización Metal (`.drawingGroup()`) en `OverviewView.swift`:**
+  - Separada la curva base estática del gráfico principal (`.drawingGroup()`) de la capa ligera de *hover*/tooltip para evitar re-teselar ~700 puntos en cada fotograma.
+  - Donut `SectorMark` aislado en `OverviewAllocationCard` y rasterizado con `.drawingGroup()`.
+  - Mini-tabla de posiciones aislada en `OverviewMiniPositionsCard` (`LazyVStack`) con estado `isHovered` local por fila (`OverviewMiniPositionRow`), y `GeometryReader` movido a `.background` cuantizado para evitar recálculos de layout durante el desplazamiento.
+
+---
+
 ## [1.6.3] — 2027-01-01
 
 ### Seguridad, privacidad y pulido
@@ -163,6 +175,7 @@ Todos los cambios relevantes de **TR Portfolio** (app nativa para macOS y refere
 
 ---
 
+[1.6.4]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.4
 [1.6.3]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.3
 [1.6.2]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.2
 [1.6.1]: https://github.com/sfrutosr/tr-portfolio/releases/tag/v1.6.1

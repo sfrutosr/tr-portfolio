@@ -53,7 +53,63 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 @Observable
 @MainActor
 final class PortfolioCoordinator {
-    var database: PortfolioDatabase
+    private struct ResumenCacheKey: Hashable {
+        let dataRevision: Int
+        let profileID: UUID
+        let incluirPerks: Bool
+    }
+
+    private struct SeriesCacheKey: Hashable {
+        let dataRevision: Int
+        let profileID: UUID
+        let range: HeroChartRange
+        let incluirPerks: Bool
+        let lang: ResolvedLanguage
+    }
+
+    private struct ExposureCacheKey: Hashable {
+        let dataRevision: Int
+        let posicionesCount: Int
+        let totalInvestedCents: Int64
+        let totalValueCents: Int64
+        let lang: ResolvedLanguage
+    }
+
+    private struct BenchmarkCacheKey: Hashable {
+        let dataRevision: Int
+        let option: BenchmarkOption
+        let range: HeroChartRange
+        let pointsCount: Int
+        let firstKey: String
+        let lastKey: String
+        let endValueCents: Int64
+    }
+
+    @ObservationIgnored private var dataRevision: Int = 0
+    @ObservationIgnored private var cachedResumenes: [ResumenCacheKey: ResumenCartera] = [:]
+    @ObservationIgnored private var cachedSeries: [SeriesCacheKey: PortfolioEvolutionSeries] = [:]
+    @ObservationIgnored private var cachedExposures: [ExposureCacheKey: PortfolioExposure] = [:]
+    @ObservationIgnored private var cachedBenchmarks: [BenchmarkCacheKey: BenchmarkOverlaySeries] = [:]
+    @ObservationIgnored private var cachedDailyChangeBySymbol: [String: Double?] = [:]
+    @ObservationIgnored private var cachedMapeosBySymbol: [String: ActivoMapeo] = [:]
+    @ObservationIgnored private var cachedMapeosRevision: Int = -1
+
+    private func invalidateComputedCaches() {
+        dataRevision &+= 1
+        cachedResumenes.removeAll(keepingCapacity: true)
+        cachedSeries.removeAll(keepingCapacity: true)
+        cachedExposures.removeAll(keepingCapacity: true)
+        cachedBenchmarks.removeAll(keepingCapacity: true)
+        cachedDailyChangeBySymbol.removeAll(keepingCapacity: true)
+        cachedMapeosBySymbol.removeAll(keepingCapacity: true)
+        cachedMapeosRevision = -1
+    }
+
+    var database: PortfolioDatabase {
+        didSet {
+            invalidateComputedCaches()
+        }
+    }
     var selectedProfileID: UUID?
     var selectedSection: SidebarSection? = .resumen
     var incluirPerksComoInvertido: Bool = false
@@ -153,7 +209,7 @@ final class PortfolioCoordinator {
     let updaterService = UpdaterService()
 
     var currentAppVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.3"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.4"
     }
 
     private var repository: LocalPortfolioRepository
@@ -247,11 +303,16 @@ final class PortfolioCoordinator {
         }
     }
 
-    /// Variación diaria (`1D`) de un activo concreto para el popover de la barra de menú.
+    /// Variación diaria (`1D`) de un activo concreto (cacheada O(1) por símbolo y revisión de datos).
     func variacionDiariaPct(para simbolo: String) -> Double? {
-        let m = mapeo(para: simbolo)
-        let series = AssetDetailEngine.computePriceSeries(mapeo: m, range: .oneDay)
-        return series.deltaPct
+        let key = simbolo.uppercased()
+        if let cached = cachedDailyChangeBySymbol[key] {
+            return cached
+        }
+        let m = mapeo(para: key)
+        let computed = AssetDetailEngine.computePriceSeries(mapeo: m, range: .oneDay).deltaPct
+        cachedDailyChangeBySymbol[key] = computed
+        return computed
     }
 
     var perfiles: [Perfil] {
@@ -726,17 +787,41 @@ final class PortfolioCoordinator {
 
     func calcularOverlayBenchmark(para series: PortfolioEvolutionSeries) -> BenchmarkOverlaySeries? {
         guard selectedBenchmark != .none, let key = selectedBenchmark.cacheSymbol else { return nil }
-        let mapeo = database.mapeos.first { $0.simbolo == key }
-        return BenchmarkEngine.computeOverlay(
+        let cacheKey = BenchmarkCacheKey(
+            dataRevision: dataRevision,
+            option: selectedBenchmark,
+            range: series.range,
+            pointsCount: series.points.count,
+            firstKey: series.points.first?.key ?? "",
+            lastKey: series.points.last?.key ?? "",
+            endValueCents: Int64(((series.endValue ?? 0) * 100).rounded())
+        )
+        if let cached = cachedBenchmarks[cacheKey] {
+            return cached
+        }
+        let mapeo = mapeo(para: key)
+        guard let computed = BenchmarkEngine.computeOverlay(
             option: selectedBenchmark,
             benchmarkMapeo: mapeo,
             portfolioSeries: series
-        )
+        ) else {
+            return nil
+        }
+        cachedBenchmarks[cacheKey] = computed
+        return computed
     }
 
     func mapeo(para simbolo: String) -> ActivoMapeo? {
-        let key = simbolo.uppercased()
-        return database.mapeos.first { $0.simbolo.uppercased() == key }
+        if cachedMapeosRevision != dataRevision {
+            var dict: [String: ActivoMapeo] = [:]
+            dict.reserveCapacity(database.mapeos.count)
+            for m in database.mapeos {
+                dict[m.simbolo.uppercased()] = m
+            }
+            cachedMapeosBySymbol = dict
+            cachedMapeosRevision = dataRevision
+        }
+        return cachedMapeosBySymbol[simbolo.uppercased()]
     }
 
     func movimientosDeActivo(perfil: Perfil, simbolo: String) -> [AssetMovementRow] {
@@ -902,11 +987,24 @@ final class PortfolioCoordinator {
     }
 
     func calcularExposicion(resumen: ResumenCartera, lang: ResolvedLanguage? = nil) -> PortfolioExposure {
-        ExposureEngine.computeExposure(
+        let resolvedLang = lang ?? activeLang
+        let key = ExposureCacheKey(
+            dataRevision: dataRevision,
+            posicionesCount: resumen.posiciones.count,
+            totalInvestedCents: Int64((resumen.capitalInvertidoTotal * 100).rounded()),
+            totalValueCents: Int64(((resumen.valorActualTotal ?? 0) * 100).rounded()),
+            lang: resolvedLang
+        )
+        if let cached = cachedExposures[key] {
+            return cached
+        }
+        let computed = ExposureEngine.computeExposure(
             posiciones: resumen.posiciones,
             overrides: clasificacionesActivosPorSimbolo(),
-            lang: lang ?? activeLang
+            lang: resolvedLang
         )
+        cachedExposures[key] = computed
+        return computed
     }
 
     // MARK: - Alertas Locales de Precio y Rebalanceo (UserNotifications, v1.3.0)
@@ -1243,8 +1341,21 @@ final class PortfolioCoordinator {
         }
     }
 
-    /// Calcula la serie temporal de evolución (1D, 1S, 1M, YTD, 1A, Todo) para el perfil activo.
+    /// Calcula la serie temporal de evolución (1D, 1S, 1M, YTD, 1A, Todo) para el perfil activo (cacheada O(1)).
     func calcularSerieTemporal(perfil: Perfil, range: HeroChartRange? = nil, lang: ResolvedLanguage? = nil) -> PortfolioEvolutionSeries {
+        let effectiveRange = range ?? heroRange
+        let effectiveLang = lang ?? activeLang
+        let cacheKey = SeriesCacheKey(
+            dataRevision: dataRevision,
+            profileID: perfil.id,
+            range: effectiveRange,
+            incluirPerks: incluirPerksComoInvertido,
+            lang: effectiveLang
+        )
+        if let cached = cachedSeries[cacheKey] {
+            return cached
+        }
+
         let txs = database.transacciones
             .filter { $0.perfilID == perfil.id }
             .map(TxSnapshot.init(from:))
@@ -1254,27 +1365,39 @@ final class PortfolioCoordinator {
             ajusteDict[a.simbolo.uppercased()] = (a.modo, a.importeEur)
         }
 
-        return PortfolioTimeSeriesEngine.computeSeries(
+        let computed = PortfolioTimeSeriesEngine.computeSeries(
             transacciones: txs,
-            range: range ?? heroRange,
+            range: effectiveRange,
             mapeos: database.mapeos,
             ajustesPorSimbolo: ajusteDict,
             incluirPerksComoInvertido: incluirPerksComoInvertido,
-            lang: lang ?? activeLang
+            lang: effectiveLang
         )
+        cachedSeries[cacheKey] = computed
+        return computed
     }
 
-    /// Calcula el resumen de cartera para el perfil activo.
+    /// Calcula el resumen de cartera para el perfil activo (cacheado O(1) para evitar recalcular XIRR/TWR/Drawdown en cada frame).
     func calcularResumen(
         perfil: Perfil,
         incluirPerksComoInvertido overridePerks: Bool? = nil
     ) -> ResumenCartera {
         let usePerks = overridePerks ?? incluirPerksComoInvertido
+        let cacheKey = ResumenCacheKey(
+            dataRevision: dataRevision,
+            profileID: perfil.id,
+            incluirPerks: usePerks
+        )
+        if let cached = cachedResumenes[cacheKey] {
+            return cached
+        }
+
         let txs = database.transacciones
             .filter { $0.perfilID == perfil.id }
             .map(TxSnapshot.init(from:))
 
         var mapeoDict: [String: PortfolioEngine.MapeoValoracion] = [:]
+        mapeoDict.reserveCapacity(database.mapeos.count)
         for m in database.mapeos {
             mapeoDict[m.simbolo.uppercased()] = PortfolioEngine.MapeoValoracion(
                 ticker: m.tickerYahoo,
@@ -1292,11 +1415,13 @@ final class PortfolioCoordinator {
             ajusteDict[a.simbolo.uppercased()] = (a.modo, a.importeEur)
         }
 
-        return PortfolioEngine.calcularResumen(
+        let computed = PortfolioEngine.calcularResumen(
             transacciones: txs,
             mapeosPorSimbolo: mapeoDict,
             ajustesPorSimbolo: ajusteDict,
             incluirPerksComoInvertido: usePerks
         )
+        cachedResumenes[cacheKey] = computed
+        return computed
     }
 }

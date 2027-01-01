@@ -5,18 +5,18 @@
 A **100% local and private** Open Source project (no backend, no cloud, no third-party servers) to manage, visualize and analyze family investment portfolios from CSV files exported from **Trade Republic**.
 
 This repository includes two editions:
-1. **Native macOS App v1.6.3 (`macos/`):** built with **Swift, SwiftUI and Swift Charts** (macOS 14+), with zero Python dependencies and no external servers.
+1. **Native macOS App v1.6.4 (`macos/`):** built with **Swift, SwiftUI and Swift Charts** (macOS 14+), with zero Python dependencies and no external servers.
 2. **Local Web Dashboard (`index.html`):** pure HTML, CSS and JavaScript with Chart.js that runs directly via `file://`.
 
 All your data stays strictly on your own computer. No trade, balance or CSV file is ever sent to any server.
 
 ---
 
-## Native macOS App — v1.6.3 (`macos/`)
+## Native macOS App — v1.6.4 (`macos/`)
 
-Available in **v1.6.3** with a **hardened native one-click auto-updater** (no Sparkle, strict origin and bundle-ID verification), **safe profile management and deletion** (with orphaned cache cleanup and clean Demo exit), an **interactive 60+ transaction Demo Portfolio (2024–2026)** to test the entire app instantly without any CSV, **per-asset investment notes**, a **Spotlight-style Command Palette (`⌘K`)**, **true behind-window macOS glass/vibrancy**, an **all-in-one 2-column Trefolio-style Dashboard**, a **redesigned 60-year Simulator with 2.5% inflation adjustment**, full **bilingual support (Spanish / English)**, native `AppIcon.icns`, local notifications and `MenuBarExtra` widget, ready to build and bundle as a `.app` without needing full Xcode (Apple Command Line Tools are enough: `xcode-select --install`).
+Available in **v1.6.4** with **GPU/Metal-optimized smooth scrolling (60–120 FPS)** and `O(1)` memoized portfolio metrics, a **hardened native one-click auto-updater** (no Sparkle, strict origin and bundle-ID verification), **safe profile management and deletion** (with orphaned cache cleanup and clean Demo exit), an **interactive 60+ transaction Demo Portfolio (2024–2026)** to test the entire app instantly without any CSV, **per-asset investment notes**, a **Spotlight-style Command Palette (`⌘K`)**, **true behind-window macOS glass/vibrancy**, an **all-in-one 2-column Trefolio-style Dashboard**, a **redesigned 60-year Simulator with 2.5% inflation adjustment**, full **bilingual support (Spanish / English)**, native `AppIcon.icns`, local notifications and `MenuBarExtra` widget, ready to build and bundle as a `.app` without needing full Xcode (Apple Command Line Tools are enough: `xcode-select --install`).
 
-### Features in macOS App v1.6.3
+### Features in macOS App v1.6.4
 - **Built-In Realistic Demo Portfolio (`File → Load Sample Portfolio`):** explore every view immediately (even offline) with **64 realistic transactions spanning 2024–2026** (8 assets across EUR/USD/gold/crypto, monthly DCA, 7 FIFO sales, quarterly dividends, cash interest, Saveback, wealth goal and 100% rebalancing targets). Runs isolated in memory without touching your real portfolio, with a one-click **"Exit Demo Mode"** banner.
 - **Global Command Palette (`⌘K`):** translucent Spotlight / Raycast-style overlay with full keyboard navigation (`↑`/`↓`, `Enter`, `Esc`) to jump straight into any holding's detail view, switch screens, or trigger quick actions (*Refresh Prices*, *Import CSV*, *Privacy Mode*, *Switch Language*, or *Demo Mode*).
 - **Per-Asset Notes / Investment Journal:** write your investment thesis, price targets or reminders inside each asset's detail sheet with automatic local saving (included in `.json` backups) and a subtle note indicator badge in `Positions`.
@@ -79,7 +79,7 @@ swift run TRPortfolioApp
 ./build_app.sh
 ```
 
-`macos/build_app.sh` generates `macos/build/TR Portfolio.app` (with local ad-hoc signature and native `AppIcon.icns`, ready to drag into `/Applications`) and `macos/build/TR-Portfolio-v1.6.3-macOS.zip`. See [macos/README.md](macos/README.md) and [CHANGELOG.md](CHANGELOG.md) for more details.
+`macos/build_app.sh` generates `macos/build/TR Portfolio.app` (with local ad-hoc signature and native `AppIcon.icns`, ready to drag into `/Applications`) and `macos/build/TR-Portfolio-v1.6.4-macOS.zip`. See [macos/README.md](macos/README.md) and [CHANGELOG.md](CHANGELOG.md) for more details.
 
 ---
 
